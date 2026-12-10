@@ -10,8 +10,8 @@ bin="$1"; label="$2"; shift 2
 db="data/prof/db-$label"
 mkdir -p data/prof results/profile
 [ -d "$db" ] && rm -r -- "$db"
-taskset -c 13,14 "$bin" --engine=lsm --dir="$db" --n=200000 --steps=fillrandom "$@" > /dev/null
-taskset -c 13 "$E/bin/valgrind" --tool=callgrind --callgrind-out-file="data/prof/cg.$label.out" \
+taskset -c "${LSM_CORES:-13,14}" "$bin" --engine=lsm --dir="$db" --n=200000 --steps=fillrandom "$@" > /dev/null
+taskset -c "${LSM_CORES:-13,14}" "$E/bin/valgrind" --tool=callgrind --callgrind-out-file="data/prof/cg.$label.out" \
   "$bin" --engine=lsm --dir="$db" --n=200000 --reads=200000 --steps=readrandom "$@" > /dev/null 2> "data/prof/cg.$label.err"
 {
   echo "binary: $bin $*"

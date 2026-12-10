@@ -216,10 +216,10 @@ LevelDB with mmap off, and the plot says so.
 - **E2 value size** (about 600 MB of user data each; paired lsm/LevelDB median, fillrandom / readrandom): 16 B 0.90 / 1.02, 100 B 0.80 / 0.94, 1,000 B 1.00 / 1.13, 4,000 B 0.68 / 1.33.
   Reads of large values are faster here (mmap, no block copy); writes of 4 KB values are slower (2,349 vs 3,196 ops/s, median), cause not investigated.
 - **E3 Bloom filter** (readmissing, lsm): bits 0 / 5 / 10 / 16 give 244k / 695k / 895k / 786k ops/s; measured false-positive rate 0.0919 / 0.00821 / 0.00045 for 5 / 10 / 16 bits
-  against theory 0.0916 (k = 3) / 0.00819 (k = 7) / 0.00046 (k = 11). So the filter works as designed and the 16-bit point being slower than 10 bits is noise.
+  against theory 0.0918 (k = 3) / 0.00819 (k = 7) / 0.00046 (k = 11). So the filter works as designed and the 16-bit point being slower than 10 bits is noise.
   Without a filter, lsm readmissing is 0.66x of LevelDB (244k vs 369k), with 10 bits 1.37x.
 - **E4 block cache** (readrandom, warm OS page cache): 0.5 / 8 / 64 / 512 MiB barely change anything because a miss costs a `memcpy` from the page cache, not a disk read; the
-  mmap path (no block cache) is 1.3-2.3x faster than pread + cache at every size. Honest conclusion: with a warm page cache this experiment cannot show the value of a block
+  mmap path (no block cache) is 1.3-2.2x faster than pread + cache at every size. Honest conclusion: with a warm page cache this experiment cannot show the value of a block
   cache; no cold-cache run is possible without root.
 - **E5 durability** (writes/s median): kNever 123k / 141k / 88k / 137k / 111k and kInterval(100 ms) 154k / 161k / 81k / 147k / 86k at 1 / 2 / 4 / 8 / 16 threads (flat: noise, no
   scaling on 2 cores); kEveryWrite 147 / 206 / 171 / 572 / 960 (mean commit group 1.0 / 1.4 / 2.5 / 4.9 / 10.1, so group commit shares fdatasyncs); LevelDB sync = true 92 (1 thread) and 510 (8 threads),

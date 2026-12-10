@@ -193,7 +193,7 @@ Every figure names its file; the commands that produced them are in the README.
   write buffer lowers the random-load write amplification (11.2 / 6.9 / 5.7 at 1 / 4 / 16 MiB) (`results/tables/e6.md`).
 * **L0 stalls are visible.** In the 20M-key run the writer was blocked 229 s (run 0) and 338 s (run 1) in total
   (`stall_micros` in `results/raw/e7.jsonl`); after the first five minutes the median second completes about 720 writes (one per ms, the
-  slowdown rule) and the busiest seconds 80k-250k (compaction has just cleared L0). LevelDB shows the same shape because it uses the
+  slowdown rule) and the busiest second of a run 132k-252k (compaction has just cleared L0). LevelDB shows the same shape because it uses the
   same triggers. With a single background thread a long compaction delays flushes; a second thread for flushes is the
   first thing I would try.
 * **Where I am slower and why I think so.** `deleterandom` 0.52x and `readseq` 0.70x of LevelDB (paired medians) are not

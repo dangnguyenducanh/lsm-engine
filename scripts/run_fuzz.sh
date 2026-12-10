@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: scripts/run_fuzz.sh [seconds per target, default 60]
-# Runs every libFuzzer target one after the other on core 13 (ASan + UBSan build, preset `fuzz`).
+# Runs every libFuzzer target one after the other, pinned to LSM_CORES (default 13,14), ASan + UBSan build, preset `fuzz`.
 # Corpora and crash artifacts live under data/fuzz (gitignored); a crash file there means a real bug.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -16,7 +16,7 @@ for t in fuzz_block fuzz_table fuzz_log fuzz_version_edit fuzz_write_batch; do
   mkdir -p "data/fuzz/corpus/$t" "data/fuzz/crash/$t"
   cp data/fuzz/seeds/${seeddir[$t]}/* "data/fuzz/corpus/$t/" 2>/dev/null
   echo "== $t ($secs s)"
-  taskset -c 13 "build/fuzz/$t" "data/fuzz/corpus/$t" -max_total_time="$secs" -max_len=65536 \
+  taskset -c "${LSM_CORES:-13,14}" "build/fuzz/$t" "data/fuzz/corpus/$t" -max_total_time="$secs" -max_len=65536 \
       -artifact_prefix="data/fuzz/crash/$t/" -print_final_stats=1 -rss_limit_mb=2048 > "logs/$t.log" 2>&1
   rc=$?
   grep -E 'stat::number_of_executed_units|stat::average_exec_per_sec' "logs/$t.log" | tail -2

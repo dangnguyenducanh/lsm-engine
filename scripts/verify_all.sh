@@ -25,8 +25,8 @@ for s in "${stages[@]}"; do
     fuzz)     run scripts/run_fuzz.sh 60 ;;
     powerloss)
       scripts/build.sh asan >/dev/null; scripts/build.sh tsan >/dev/null
-      LSM_CRASH_SEEDS=500 LSM_CRASH_CYCLES=10 run taskset -c 13,14 build/asan/crash_sim_test
-      LSM_CRASH_SEEDS=100 LSM_CRASH_CYCLES=10 run taskset -c 13,14 build/tsan/crash_sim_test
+      LSM_CRASH_SEEDS=500 LSM_CRASH_CYCLES=10 run taskset -c "${LSM_CORES:-13,14}" build/asan/crash_sim_test
+      LSM_CRASH_SEEDS=100 LSM_CRASH_CYCLES=10 run taskset -c "${LSM_CORES:-13,14}" build/tsan/crash_sim_test
       run $PY scripts/mutation_crash_sim.py ;;
     killnine)
       scripts/build.sh release >/dev/null; scripts/build.sh crash >/dev/null
