@@ -1,0 +1,19 @@
+binary: data/lsm_bench_base 
+git: d227a9d   load: 33.23 30.80 30.77
+workload: 200,000 random Gets on a 200,000-key DB (16 B keys, 100 B values), callgrind Ir
+3,201,009,359 (100.0%)  PROGRAM TOTALS
+Ir                    file:function
+--------------------------------------------------------------------------------
+539,433,964 (16.85%)  ./string/../sysdeps/x86_64/multiarch/memset-vec-unaligned-erms.S:__memset_avx2_unaligned_erms [/usr/lib/x86_64-linux-gnu/libc.so.6]
+266,106,417 ( 8.31%)  ???:lsm::Block::Iter::ParseNext() [/home/aiface/dangnguyenducanh/swe/lsm-engine/data/lsm_bench_base]
+264,762,108 ( 8.27%)  ???:lsm::Block::Iter::Decode(unsigned int, unsigned int*, unsigned int*, unsigned int*, char const**) const [/home/aiface/dangnguyenducanh
+255,532,680 ( 7.98%)  ???:lsm::Hash64(char const*, unsigned long) [/home/aiface/dangnguyenducanh/swe/lsm-engine/data/lsm_bench_base]
+240,716,517 ( 7.52%)  ???:lsm::InternalKeyCompare(lsm::Slice const&, lsm::Slice const&) [/home/aiface/dangnguyenducanh/swe/lsm-engine/data/lsm_bench_base]
+166,743,530 ( 5.21%)  ./string/../sysdeps/x86_64/multiarch/memcmp-avx2-movbe.S:__memcmp_avx2_movbe [/usr/lib/x86_64-linux-gnu/libc.so.6]
+115,834,636 ( 3.62%)  ???:lsm::Block::Iter::Seek(lsm::Slice const&) [/home/aiface/dangnguyenducanh/swe/lsm-engine/data/lsm_bench_base]
+114,858,114 ( 3.59%)  ./malloc/./malloc/malloc.c:_int_free [/usr/lib/x86_64-linux-gnu/libc.so.6]
+ 88,261,716 ( 2.76%)  ???:lsm::TableReader::Get(lsm::ReadOptions const&, lsm::LookupKey const&, lsm::TableReader::GetResult*, std::__cxx11::basic_string<char, s
+ 74,578,286 ( 2.33%)  ./malloc/./malloc/malloc.c:malloc [/usr/lib/x86_64-linux-gnu/libc.so.6]
+ 64,620,320 ( 2.02%)  ???:lsm::LruCache<lsm::TableReader>::Lookup(unsigned long, unsigned long) [/home/aiface/dangnguyenducanh/swe/lsm-engine/data/lsm_bench_bas
+ 62,290,006 ( 1.95%)  ???:std::_Hashtable<lsm::LruCache<lsm::TableReader>::Key, std::pair<lsm::LruCache<lsm::TableReader>::Key const, std::_List_iterator<lsm::L
+ 59,902,023 ( 1.87%)  ???:lsm::Version::Get(lsm::ReadOptions const&, lsm::LookupKey const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::alloca

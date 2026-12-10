@@ -1,0 +1,25 @@
+{
+  "fillrandom": {
+    "control_ops_per_sec": 81489.35489,
+    "conda_ops_per_sec": 94946.32167,
+    "control_over_conda": 0.8582676343505788,
+    "within_10_percent": false,
+    "lsm_ops_per_sec": 98698.60882,
+    "lsm_over_conda": 1.0395200897096533,
+    "lsm_over_control": 1.2111840737140482
+  },
+  "readrandom": {
+    "control_ops_per_sec": 204874.8306,
+    "conda_ops_per_sec": 237805.5571,
+    "control_over_conda": 0.861522468601723,
+    "within_10_percent": false,
+    "lsm_ops_per_sec": 216932.2102,
+    "lsm_over_conda": 0.9122251508562412,
+    "lsm_over_control": 1.0588524201078706
+  },
+  "primary_comparison": "LevelDB 1.23 built with clang -O2 (control)",
+  "reps": {
+    "fillrandom": 9,
+    "readrandom": 9
+  }
+}

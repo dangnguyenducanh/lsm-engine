@@ -36,6 +36,7 @@ LABELS = {  # label -> (binary, --engine, extra args)
     "lsm": (BB + "lsm_bench", "lsm", []),
     "lsm-nommap": (BB + "lsm_bench", "lsm", ["--mmap=0"]),         # this engine reading tables with pread + block cache
     "lsm-base": ("data/lsm_bench_base", "lsm", []),                # binary saved before the step-3 optimisations
+    "lsm-norot": ("data/build-norot/bench/lsm_bench", "lsm", []),  # probe build: old WAL not fdatasynced at rotation (never shipped)
     "leveldb": (BB + "lsm_bench", "leveldb", []),                  # conda-forge 1.23 (GCC build)
     "leveldb-ctl": (BB + "lsm_bench_ctl", "leveldb", []),          # source build, same clang -O2 flags as this engine
     "leveldb-ctl-nommap": (BB + "lsm_bench_ctl", "leveldb", ["--mmap=0"]),  # control with table reads through pread
@@ -206,6 +207,17 @@ def mmap_probe(a):
                     {"n": a.small_n, "reads": a.reads, "value_size": 100}, done)
 
 
+def rotprobe(a):
+    """Why is fillseq at 0.56x of LevelDB? This engine fdatasyncs the old WAL when it rotates it out (rule 3), LevelDB does
+    not under sync=false. `lsm-norot` is a probe build with only that fdatasync removed (cmake -DLSM_MUTATE=NO_ROTATE_SYNC,
+    a test-only knob); it is used for this measurement and never for any other number."""
+    done = done_keys("rotprobe")
+    for rep in range(a.reps):
+        for cfg, steps in (("A", "fillseq"), ("B", B_STEPS)):  # B: does the same cost explain overwrite and deleterandom?
+            for label in rotate(["lsm", "lsm-norot", "leveldb"], rep):
+                run_one("rotprobe", cfg, rep, label, steps, {"n": a.n, "reads": a.reads, "value_size": 100}, done)
+
+
 def check(a):
     """Acceptance: after the fill every key is read back with its expected value (both adapters, N = 1M)."""
     done = set()
@@ -270,6 +282,30 @@ def extra_metrics(rows):
     return {k: round(med(v), 5) for k, v in ex.items() if v}
 
 
+def paired_ratios(rows):
+    """results/paired_ratios.csv: ratio A/B computed inside each interleaved repetition (the two runs of one rep ran
+    back to back, so they saw almost the same host load), then median and min-max over the reps. The host load average
+    was 20-60 and moved the absolute numbers by 2-3x between reps; this ratio is less sensitive to it than the ratio of
+    two medians taken over reps that ran at different loads."""
+    pairs = [("lsm", "leveldb"), ("lsm", "leveldb-ctl"), ("lsm-nommap", "leveldb-ctl-nommap"), ("lsm", "lsm-nommap"),
+             ("lsm", "lsm-base"), ("lsm-norot", "lsm"), ("lsm-norot", "leveldb")]
+    per = defaultdict(lambda: defaultdict(dict))  # (exp, workload, params) -> label -> rep -> ops/s
+    for (exp, label, wl, params), js in rows.items():
+        for j in js:
+            per[(exp, wl, params)][label][j["rep"]] = j["ops_per_sec"]
+    lines = ["experiment,workload,params,numerator,denominator,reps,median_ratio,min_ratio,max_ratio,reps_numerator_faster"]
+    for (exp, wl, params), by in sorted(per.items()):
+        for a, b in pairs:
+            common = sorted(set(by.get(a, {})) & set(by.get(b, {})))
+            if len(common) < 3:
+                continue
+            r = [by[a][k] / by[b][k] for k in common]
+            lines.append(",".join([exp, wl, '"' + params + '"', a, b, str(len(r)), f"{med(r):.3f}", f"{min(r):.3f}", f"{max(r):.3f}",
+                                   str(sum(x > 1 for x in r))]))
+    (ROOT / "results" / "paired_ratios.csv").write_text("\n".join(lines) + "\n")
+    print(f"paired_ratios.csv: {len(lines) - 1} rows")
+
+
 def summarize(a):
     rows = defaultdict(list)
     for f in sorted(RAW.glob("*.jsonl")):
@@ -303,9 +339,12 @@ def summarize(a):
             r["ratio_vs_leveldb"] = r["ops_per_sec_median"] / base
         if r["engine"] == "leveldb" and base:
             r["ratio_vs_leveldb"] = 1.0
+        ctl = medians.get((r["experiment"], "leveldb-ctl", r["workload"], r["params"]))
+        if ctl and r["engine"] in ("lsm", "leveldb", "leveldb-ctl"):
+            r["ratio_vs_control"] = r["ops_per_sec_median"] / ctl
     cols = ["experiment", "engine", "workload", "params", "reps", "ops_per_sec_median", "ops_per_sec_min",
             "ops_per_sec_max", "mb_per_sec", "p50_us", "p99_us", "p999_us", "max_us", "write_amp", "space_amp",
-            "ratio_vs_leveldb", "loadavg_before", "loadavg_after", "cores", "git_sha", "cmd", "extra"]
+            "ratio_vs_leveldb", "ratio_vs_control", "loadavg_before", "loadavg_after", "cores", "git_sha", "cmd", "extra"]
     out.sort(key=lambda r: (r["experiment"], r["params"], r["workload"], r["engine"]))
     with (ROOT / "results" / "summary.csv").open("w", newline="") as f:
         w = csv.writer(f)
@@ -313,22 +352,30 @@ def summarize(a):
         for r in out:
             w.writerow([fmt(r.get(c)) if c not in ("cmd", "extra", "params", "cores", "git_sha", "experiment", "engine", "workload") else r.get(c, "") for c in cols])
     print(f"summary.csv: {len(out)} rows")
+    paired_ratios(rows)
     # The control check of SPEC M6: source-built clang LevelDB within 10 % of the conda build on fillrandom and readrandom.
+    # If it is not, the control (same compiler and flags as this engine) becomes the primary comparison.
     chk = {}
     for wl in ("fillrandom", "readrandom"):
         c = medians.get(("e1", "leveldb-ctl", wl, "B"))
         k = medians.get(("e1", "leveldb", wl, "B"))
+        o = medians.get(("e1", "lsm", wl, "B"))
         if c and k:
             chk[wl] = {"control_ops_per_sec": c, "conda_ops_per_sec": k, "control_over_conda": c / k,
                        "within_10_percent": abs(c / k - 1) <= 0.10}
+            if o:
+                chk[wl].update(lsm_ops_per_sec=o, lsm_over_conda=o / k, lsm_over_control=o / c)
     if chk:
+        ok = all(v["within_10_percent"] for v in chk.values())
+        chk["primary_comparison"] = "conda-forge LevelDB 1.23" if ok else "LevelDB 1.23 built with clang -O2 (control)"
+        chk["reps"] = {wl: len(rows[("e1", "leveldb-ctl", wl, "B")]) for wl in ("fillrandom", "readrandom")}
         (ROOT / "results" / "control_check.json").write_text(json.dumps(chk, indent=2) + "\n")
         print("control check:", json.dumps(chk))
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["check", "mmap", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "micro", "summarize", "all"])
+    ap.add_argument("cmd", choices=["check", "mmap", "rotprobe", "e1", "e2", "e3", "e4", "e5", "e6", "e7", "micro", "summarize", "all"])
     ap.add_argument("--reps", type=int, default=None)
     ap.add_argument("--n", type=int, default=5_000_000)
     ap.add_argument("--reads", type=int, default=1_000_000)
@@ -342,7 +389,7 @@ def main():
     defaults = {"e1": 5, "e2": 3, "e3": 3, "e4": 3, "e5": 3, "e6": 3}
     if a.reps is None:
         a.reps = defaults.get(a.cmd, 3)
-    fns = {"check": check, "mmap": mmap_probe, "e1": e1, "e2": e2, "e3": e3, "e4": e4, "e5": e5, "e6": e6, "e7": e7, "micro": micro,
+    fns = {"check": check, "mmap": mmap_probe, "rotprobe": rotprobe, "e1": e1, "e2": e2, "e3": e3, "e4": e4, "e5": e5, "e6": e6, "e7": e7, "micro": micro,
            "summarize": summarize}
     if a.cmd == "all":
         for name in ("check", "e1", "e7", "e2", "e3", "e4", "e5", "e6", "micro", "summarize"):

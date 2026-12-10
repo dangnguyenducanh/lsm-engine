@@ -21,7 +21,7 @@ TAB = RES / "tables"
 COL = {"lsm": "#1f6f8b", "leveldb": "#d1603d", "leveldb-ctl": "#e9b44c", "lsm-nommap": "#7fb7c9",
        "leveldb-ctl-nommap": "#f0b9a3", "lsm-base": "#9aa5ad"}
 NAME = {"lsm": "lsm-engine", "leveldb": "LevelDB 1.23 (conda)", "leveldb-ctl": "LevelDB 1.23 (clang build)",
-        "lsm-nommap": "lsm-engine, pread", "leveldb-ctl-nommap": "LevelDB (clang build), pread", "lsm-base": "lsm-engine before mmap"}
+        "lsm-nommap": "lsm-engine, pread + block cache", "leveldb-ctl-nommap": "LevelDB (clang build), pread", "lsm-base": "lsm-engine before mmap"}
 
 
 def load():
@@ -51,6 +51,36 @@ def md_table(df, cols, path):
     path.write_text("\n".join(lines) + "\n")
 
 
+def smooth_series(ops, win=15):
+    """Cumulative op counts sampled once per second -> (seconds, ops/s averaged over `win` seconds, in thousands)."""
+    t = list(range(win, len(ops)))
+    return t, [(ops[i] - ops[i - win]) / win / 1e3 for i in t]
+
+
+def e7_plot(df):
+    runs = raw("e7")
+    if not runs:
+        return
+    fig, (ax, bx) = plt.subplots(2, 1, figsize=(9, 7), sharex=True)
+    for eng in ("lsm", "leveldb"):
+        for k, j in enumerate(sorted([j for j in runs if j["label"] == eng and j.get("series_ops")], key=lambda j: j["rep"])):
+            t, v = smooth_series(j["series_ops"])
+            ax.plot(t, v, color=COL[eng], alpha=1.0 if k == 0 else 0.5, lw=1.3, label=f"{NAME[eng]} (run {k + 1})")
+            ops, wc = j["series_wchar"], j["series_wchar"]
+            ub = [o * (16 + j["value_size"]) for o in j["series_ops"]]
+            bx.plot([i for i in range(60, len(ub))], [wc[i] / ub[i] for i in range(60, len(ub))], color=COL[eng],
+                    alpha=1.0 if k == 0 else 0.5, lw=1.3)
+    ax.set_ylabel("operations per second (thousands, 15 s average)")
+    ax.set_ylim(bottom=0)
+    ax.legend(fontsize=8)
+    ax.set_title("E7: 20M-key fillrandom, 100 B values, two runs per engine")
+    bx.set_ylabel("cumulative write amplification\n(bytes written / user bytes, timed phase)")
+    bx.set_xlabel("seconds since the start of fillrandom")
+    fig.tight_layout()
+    fig.savefig(FIG / "e7_long_run.png", dpi=140)
+    plt.close(fig)
+
+
 def key_plot(df):
     wls = [("A", "fillseq"), ("B", "fillrandom"), ("B", "readrandom"), ("B", "readmissing"), ("B", "readseq"),
            ("B", "overwrite"), ("B", "deleterandom")]
@@ -76,17 +106,16 @@ def key_plot(df):
     ax.set_title("(a) E1: median of interleaved repetitions, bars = min-max; label = lsm / LevelDB")
     ax.legend(loc="upper left", fontsize=9)
     ax.set_ylim(top=ax.get_ylim()[1] * 3)
-    # (b) E7: throughput per second during a 20M-key fillrandom
+    # (b) E7: throughput during a 20M-key fillrandom. One-second samples swing between fast bursts and the 1 ms
+    # slowdown sleeps, so the line is a 15 s moving average (the raw per-second series is in results/raw/e7.jsonl).
     for eng in ("lsm", "leveldb"):
         runs = [j for j in raw("e7") if j["label"] == eng and j.get("series_ops")]
         for k, j in enumerate(sorted(runs, key=lambda j: j["rep"])):
-            ops = j["series_ops"]
-            per_s = [ops[0]] + [ops[t] - ops[t - 1] for t in range(1, len(ops))]
-            bx.plot(range(len(per_s)), [v / 1e3 for v in per_s], color=COL[eng], alpha=1.0 if k == 0 else 0.45, lw=1,
-                    label=f"{NAME[eng]}" if k == 0 else None)
+            t, v = smooth_series(j["series_ops"])
+            bx.plot(t, v, color=COL[eng], alpha=1.0 if k == 0 else 0.5, lw=1.4, label=f"{NAME[eng]}" if k == 0 else None)
     bx.set_xlabel("seconds since the start of fillrandom")
-    bx.set_ylabel("operations completed per second (thousands)")
-    bx.set_title("(b) E7: fillrandom, 20M keys; stalls and compaction pauses")
+    bx.set_ylabel("operations per second (thousands)")
+    bx.set_title("(b) E7: fillrandom, 20M keys, 15 s moving average (2 runs each)")
     bx.legend(fontsize=9)
     bx.set_ylim(bottom=0)
     fig.tight_layout()
@@ -103,10 +132,11 @@ def e5_plot(df):
               ("lsm", "every", "lsm-engine kEveryWrite", "-^", "#0d3b4d"), ("leveldb", "sync0", "LevelDB sync=false", "--o", COL["leveldb"]),
               ("leveldb", "sync1", "LevelDB sync=true", "--^", "#8a3517")]
     tab = []
+    d["cfg"] = d.params.str.split(" ").str[0]  # params = "<setting>/t=<threads> <step parameters>"
     for eng, pol, lab, sty, col in series:
         xs, ys = [], []
         for t in (1, 2, 4, 8, 16):
-            r = d[(d.engine == eng) & (d.params == f"{pol}/t={t}")]
+            r = d[(d.engine == eng) & (d.cfg == f"{pol}/t={t}")]
             if not r.empty:
                 xs.append(t)
                 ys.append(r.iloc[0].ops_per_sec_median)
@@ -167,7 +197,7 @@ def e4_plot(df):
         return
     fig, axs = plt.subplots(1, 2, figsize=(11, 4.4), sharey=True)
     for ax, dist in zip(axs, ("uniform", "zipf")):
-        for eng in ("lsm", "leveldb", "leveldb-ctl-nommap"):
+        for eng in ("lsm-nommap", "lsm", "leveldb", "leveldb-ctl-nommap"):
             xs, ys = [], []
             for c in (0.5, 8, 64, 512):
                 r = d[(d.engine == eng) & (d.params.str.contains(f"dist={dist}")) & (d.params.str.contains(f"cache_mib={c}\\b", regex=True))]
@@ -175,7 +205,8 @@ def e4_plot(df):
                     xs.append(c)
                     ys.append(r.iloc[0].ops_per_sec_median)
             if xs:
-                ax.plot(xs, ys, "-o", color=COL[eng], label=NAME[eng])
+                ax.plot(xs, ys, "-o" if eng != "lsm" else "--o", color=COL[eng],
+                        label=NAME[eng] + (" (mmap: bypasses the block cache)" if eng == "lsm" else ""))
         ax.set_xscale("log", base=2)
         ax.set_title(f"readrandom, {dist} keys")
         ax.set_xlabel("block cache capacity (MiB)")
@@ -239,7 +270,7 @@ def main():
     FIG.mkdir(parents=True, exist_ok=True)
     TAB.mkdir(parents=True, exist_ok=True)
     df = load()
-    for fn in (key_plot, e5_plot, e3_plot, e4_plot, e2_plot, tables):
+    for fn in (key_plot, e7_plot, e5_plot, e3_plot, e4_plot, e2_plot, tables):
         try:
             fn(df)
         except Exception as e:  # a missing experiment must not stop the others
