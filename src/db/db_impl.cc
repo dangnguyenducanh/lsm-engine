@@ -9,6 +9,7 @@
 #include "db/write_batch_internal.h"
 #include "table/merger.h"
 #include "table/table_builder.h"
+#include "util/failpoint.h"
 #include "wal/log_format.h"
 #include "wal/log_reader.h"
 
@@ -57,7 +58,9 @@ DBImpl::~DBImpl() {
 Status DB::Open(const Options& options, const std::string& dir, std::unique_ptr<DB>* out) {
   if (options.write_buffer_size == 0 || options.block_size == 0 || options.block_restart_interval < 1 ||
       options.bloom_bits_per_key < 0 || options.max_open_files < 1 || options.target_file_size == 0 ||
-      options.level_multiplier < 2 || options.l0_compaction_trigger < 1 || options.sync_interval_ms < 1)
+      options.level_multiplier < 2 || options.l0_compaction_trigger < 1 || options.sync_interval_ms < 1 ||
+      options.l0_slowdown < options.l0_compaction_trigger || options.l0_stop < options.l0_slowdown ||
+      options.level1_max_bytes == 0)
     return Status::InvalidArgument("invalid options");
   auto impl = std::make_unique<DBImpl>(options, dir);
   Status s = impl->OpenImpl();
@@ -76,7 +79,10 @@ Status DBImpl::BuildTable(InternalIterator* iter, uint64_t number, FileInfo* inf
   to.restart_interval = opt_.block_restart_interval;
   to.bloom_bits_per_key = opt_.bloom_bits_per_key;
   TableBuilder tb(to, file.get());
-  for (iter->SeekToFirst(); iter->Valid(); iter->Next()) tb.Add(iter->key(), iter->value());
+  for (iter->SeekToFirst(); iter->Valid(); iter->Next()) {
+    tb.Add(iter->key(), iter->value());
+    LSM_FAILPOINT("flush_mid_sst");
+  }
   s = iter->status();
   if (!s.ok()) {
     tb.Abandon();
@@ -84,7 +90,9 @@ Status DBImpl::BuildTable(InternalIterator* iter, uint64_t number, FileInfo* inf
     s = tb.Finish();
   }
   if (s.ok() && tb.NumEntries() > 0) {
+#ifndef LSM_MUTATE_NO_SST_SYNC  // test-only knob: the crash simulator must notice this missing
     s = file->Sync();  // table bytes durable BEFORE any MANIFEST edit names the file
+#endif
     if (s.ok()) s = file->Close();
     if (s.ok()) s = env_->SyncDir(dbname_);
   } else {
@@ -181,6 +189,7 @@ Status DBImpl::OpenImpl() {
   }
   last_sequence_ = max_seq;
   versions_->SetLastSequence(last_sequence_);
+  LSM_FAILPOINT("recovery_after_replay_before_manifest");
 
   // Fresh WAL, then a fresh MANIFEST snapshot naming it as log_number.
   logfile_number_ = versions_->NewFileNumber();
@@ -190,6 +199,7 @@ Status DBImpl::OpenImpl() {
   versions_->SetLogNumber(logfile_number_);
   s = versions_->WriteSnapshot();  // ends with SyncDir: the new WAL's directory entry is durable too
   if (!s.ok()) return s;
+  LSM_FAILPOINT("recovery_after_flush_before_wal_delete");
   RemoveObsoleteFiles();
 
   mem_ = std::make_shared<MemTable>();
@@ -318,13 +328,16 @@ Status DBImpl::WriteImpl(const WriteOptions& wo, WriteBatch* batch, bool force_s
         if (!s.ok()) break;
         wal_bytes += kLogHeaderSize + rec.size();
       }
+      LSM_FAILPOINT("wal_before_write");
       if (s.ok()) s = logfile_->Flush();  // one write(2) for the group: survives kill -9 from here on
       if (s.ok() && need_sync) {
+        LSM_FAILPOINT("wal_after_write_before_sync");
         s = logfile_->Sync();
         Stats::Add(stats_.wal_syncs);
       } else if (s.ok()) {
         wal_dirty_.store(true, std::memory_order_relaxed);
       }
+      LSM_FAILPOINT("memtable_after_wal_before_insert");
       if (s.ok()) {
         for (Writer* x : group) {
           s = WriteBatchInternal::InsertInto(WriteBatchInternal::Contents(*x->batch), mem);
@@ -361,13 +374,28 @@ Status DBImpl::WriteImpl(const WriteOptions& wo, WriteBatch* batch, bool force_s
 
 // Requires mu_ held on entry and exit (released around file I/O: the caller is the only leader, and the
 // only other mutator of mem_/imm_ state is the background thread, which only ever clears imm_).
+// Stall rules (SPEC 4.9 rule 2), in the order LevelDB uses:
+//   - L0 holds >= l0_slowdown files: sleep 1 ms once per call. Cheap back pressure that gives the
+//     background thread the CPU instead of letting L0 (and so read amplification) grow without bound.
+//   - the memtable is full but the previous one is still being flushed: wait for the flush.
+//   - the memtable is full and L0 holds >= l0_stop files: wait for compaction to drain L0.
+// A switch (new WAL + new memtable) therefore only happens with L0 < l0_stop, so L0 never exceeds l0_stop.
 Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>& lk, bool force) {
+  bool allow_delay = !force;
   while (true) {
     if (!bg_error_.ok()) return bg_error_;
+    if (allow_delay && versions_->current()->NumFiles(0) >= opt_.l0_slowdown) {
+      lk.unlock();
+      env_->SleepForMicros(1000);
+      Stats::Add(stats_.stall_micros, 1000);
+      allow_delay = false;  // at most one delay per write
+      lk.lock();
+      continue;
+    }
     if (force ? mem_->empty() : mem_->ApproximateMemoryUsage() < opt_.write_buffer_size) return Status::OK();
-    if (imm_) {
-      // Previous memtable is still being flushed: stall until the background thread catches up.
+    if (imm_ || versions_->current()->NumFiles(0) >= opt_.l0_stop) {
       const uint64_t t0 = env_->NowMicros();
+      bg_work_cv_.notify_one();
       bg_done_cv_.wait(lk);
       Stats::Add(stats_.stall_micros, env_->NowMicros() - t0);
       continue;
@@ -380,14 +408,17 @@ Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>& lk, bool force) {
     {
       std::lock_guard<std::mutex> sl(sync_mu_);
       s = logfile_->Flush();
+#ifndef LSM_MUTATE_NO_ROTATE_SYNC  // test-only knob: the crash simulator must notice this missing
       if (s.ok()) {
         s = logfile_->Sync();  // every non-last WAL is durable even under kNever
         Stats::Add(stats_.wal_syncs);
       }
+#endif
     }
     const bool old_wal_failed = !s.ok();
     if (s.ok()) s = env_->NewWritableFile(LogFileName(dbname_, new_number), &new_file);
     if (s.ok()) s = env_->SyncDir(dbname_);
+    LSM_FAILPOINT("wal_rotate_new_log_created");
     if (s.ok()) {
       std::lock_guard<std::mutex> sl(sync_mu_);
       log_.reset();
@@ -413,22 +444,6 @@ Status DBImpl::MakeRoomForWrite(std::unique_lock<std::mutex>& lk, bool force) {
 // Background thread
 // ---------------------------------------------------------------------------------------------
 
-void DBImpl::BackgroundLoop() {
-  std::unique_lock<std::mutex> lk(mu_);
-  while (true) {
-    while (!shutting_down_ && (!imm_ || !bg_error_.ok())) bg_work_cv_.wait(lk);
-    if (shutting_down_) break;
-    bg_running_ = true;
-    bg_state_ = "flush";
-    Status s = FlushImmutable(lk);
-    if (!s.ok()) RecordBackgroundError(s);
-    bg_running_ = false;
-    bg_state_ = "idle";
-    bg_done_cv_.notify_all();
-  }
-  bg_done_cv_.notify_all();
-}
-
 Status DBImpl::FlushImmutable(std::unique_lock<std::mutex>& lk) {
   std::shared_ptr<MemTable> imm = imm_;
   const uint64_t number = versions_->NewFileNumber();
@@ -438,6 +453,7 @@ Status DBImpl::FlushImmutable(std::unique_lock<std::mutex>& lk) {
   Status s = BuildTable(it.get(), number, &info);
   lk.lock();
   if (!s.ok()) return s;
+  LSM_FAILPOINT("flush_sst_synced_before_manifest");
   VersionEdit edit;
   edit.SetLogNumber(logfile_number_);  // WALs below this number are now covered by tables
   edit.SetLastSequence(last_sequence_);
@@ -448,6 +464,7 @@ Status DBImpl::FlushImmutable(std::unique_lock<std::mutex>& lk) {
   Stats::Add(stats_.num_flushes);
   // Only after the edit is durable may the covered WALs go.
   const uint64_t keep_from = logfile_number_;
+  LSM_FAILPOINT("flush_manifest_done_before_wal_delete");
   lk.unlock();
   std::vector<std::string> names;
   if (env_->GetChildren(dbname_, &names).ok()) {
@@ -552,14 +569,9 @@ Status DBImpl::FlushMemTable() {
   return bg_error_;
 }
 
-Status DBImpl::CompactRange(Slice, Slice) {
-  // ponytail: step 1 has no compaction; flushing is the closest honest behaviour. Step 2 replaces this.
-  return FlushMemTable();
-}
-
 void DBImpl::WaitForBackgroundIdle() {
   std::unique_lock<std::mutex> lk(mu_);
-  while ((imm_ || bg_running_) && bg_error_.ok()) bg_done_cv_.wait(lk);
+  while ((bg_running_ || HasBackgroundWork()) && bg_error_.ok()) bg_done_cv_.wait(lk);
 }
 
 std::string DBImpl::GetProperty(const std::string& name) {

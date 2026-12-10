@@ -48,7 +48,7 @@ class VersionSet {
   uint64_t manifest_number() const { return manifest_number_; }
   uint64_t next_file_number() const { return next_file_number_; }
 
-  // The compact pointer of each level (persisted in the MANIFEST; used by compaction in step 2).
+  // The compact pointer of each level (persisted in the MANIFEST; used by round-robin compaction picking).
   std::string compact_pointer[kNumLevels];
 
   // Closes the MANIFEST writer.

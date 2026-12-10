@@ -1,5 +1,5 @@
 // End-to-end DB tests for step 1: API behaviour, flush, restart, recovery rules, sync policies,
-// group commit, damaged files. Compaction-dependent checks arrive with step 2.
+// group commit, damaged files. Automatic compaction is switched off here; see compaction_test.cc.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -29,6 +29,9 @@ Options SmallOptions() {
   o.write_buffer_size = 16 << 10;
   o.block_size = 512;
   o.block_cache_capacity = 64 << 10;
+  // These tests look at flushes and L0 files, so they keep automatic compaction out of the picture
+  // (compaction_test.cc covers it). 1000 L0 files is far beyond what any test here creates.
+  o.l0_compaction_trigger = o.l0_slowdown = o.l0_stop = 1000;
   return o;
 }
 
@@ -365,6 +368,33 @@ TEST(RecoveryTest, MissingCurrentWithEngineFilesIsCorruption) {
   TempDir dir("db");
   { auto db = OpenOrDie(SmallOptions(), dir.path()); ASSERT_TRUE(db->Put(WriteOptions(), "a", "1").ok()); }
   ASSERT_TRUE(Env::Default()->DeleteFile(dir.path() + "/CURRENT").ok());
+  std::unique_ptr<DB> db;
+  EXPECT_TRUE(DB::Open(SmallOptions(), dir.path(), &db).IsCorruption());
+}
+
+// A crash inside the very first Open leaves a MANIFEST, an empty WAL and perhaps CURRENT.tmp but no CURRENT.
+// Nothing was acknowledged, so that directory is a new database, not a corrupt one. (Found by reasoning about
+// the failpoint current_tmp_written_before_rename; the kill -9 campaign would hit it on its first run.)
+TEST(RecoveryTest, CrashDuringFirstOpenLeavesANewDatabase) {
+  TempDir dir("db");
+  { auto db = OpenOrDie(SmallOptions(), dir.path()); }
+  ASSERT_TRUE(Env::Default()->DeleteFile(dir.path() + "/CURRENT").ok());  // as if the rename never happened
+  WriteFile(dir.path() + "/CURRENT.tmp", "MANIFEST-000003\n");
+  auto db = OpenOrDie(SmallOptions(), dir.path());
+  ASSERT_TRUE(db->Put(WriteOptions(), "a", "1").ok());
+  EXPECT_EQ(GetOr(db.get(), "a"), "1");
+}
+
+TEST(RecoveryTest, MissingCurrentWithATableIsCorruption) {
+  TempDir dir("db");
+  {
+    auto db = OpenOrDie(SmallOptions(), dir.path());
+    ASSERT_TRUE(db->Put(WriteOptions(), "a", "1").ok());
+    ASSERT_TRUE(db->FlushMemTable().ok());
+  }
+  ASSERT_TRUE(Env::Default()->DeleteFile(dir.path() + "/CURRENT").ok());
+  // Also empty out the WAL so only the table says "there is data here".
+  for (auto& n : ListFiles(dir.path(), FileType::kLog)) WriteFile(dir.path() + "/" + n, "");
   std::unique_ptr<DB> db;
   EXPECT_TRUE(DB::Open(SmallOptions(), dir.path(), &db).IsCorruption());
 }

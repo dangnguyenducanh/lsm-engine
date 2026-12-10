@@ -12,6 +12,7 @@
 #include <thread>
 
 #include "lsm/env.h"
+#include "util/failpoint.h"
 
 namespace lsm {
 namespace {
@@ -47,7 +48,18 @@ class PosixRandomAccessFile : public RandomAccessFile {
 
 class PosixWritableFile : public WritableFile {
  public:
-  PosixWritableFile(std::string name, int fd) : name_(std::move(name)), fd_(fd) { buf_.reserve(kBufSize); }
+  PosixWritableFile(std::string name, int fd) : name_(std::move(name)), fd_(fd) {
+    buf_.reserve(kBufSize);
+#ifdef LSM_FAILPOINTS
+    // Torn-write failpoints (crash build only): a WAL or MANIFEST append that dies half way through write(2).
+    auto ends_with = [&](const char* suf) {
+      const size_t n = std::strlen(suf);
+      return name_.size() >= n && name_.compare(name_.size() - n, n, suf) == 0;
+    };
+    if (ends_with(".log")) torn_site_ = "wal_torn_write";
+    else if (name_.find("/MANIFEST-") != std::string::npos) torn_site_ = "manifest_torn_write";
+#endif
+  }
   ~PosixWritableFile() override {
     if (fd_ >= 0) {
       (void)Close();
@@ -68,6 +80,15 @@ class PosixWritableFile : public WritableFile {
   }
   Status Flush() override {
     if (buf_.empty()) return Status::OK();
+#ifdef LSM_FAILPOINTS
+    if (torn_site_) {
+      size_t keep;
+      if (FailpointTornWrite(torn_site_, buf_.size(), &keep)) {
+        (void)WriteAll(buf_.data(), keep);  // a strict prefix reaches the file, then the process dies
+        FailpointDie(torn_site_);
+      }
+    }
+#endif
     Status s = WriteAll(buf_.data(), buf_.size());
     buf_.clear();
     return s;
@@ -104,6 +125,9 @@ class PosixWritableFile : public WritableFile {
   std::string name_;
   int fd_;
   std::string buf_;
+#ifdef LSM_FAILPOINTS
+  const char* torn_site_ = nullptr;
+#endif
 };
 
 class PosixFileLock : public FileLock {

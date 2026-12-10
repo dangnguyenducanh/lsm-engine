@@ -30,8 +30,11 @@ bool LogReader::ReadRecord(Slice* payload) {
     bool all_zero = std::all_of(p, p + remaining, [](char c) { return c == 0; });
     return stop(LogDropReason::kBadLength, all_zero);
   }
+  // A record that claims to run past the end of the file is a torn tail, whatever the length field says: a
+  // garbage length (bytes that never landed, or a half-written header) and a payload cut short look the same.
+  // Only the last record of a MANIFEST or WAL can be unsynced, so nothing valid can follow it.
+  if (len > remaining - kLogHeaderSize) return stop(len > kMaxLogRecord ? LogDropReason::kBadLength : LogDropReason::kTruncated, true);
   if (len > kMaxLogRecord) return stop(LogDropReason::kBadLength, false);
-  if (len > remaining - kLogHeaderSize) return stop(LogDropReason::kTruncated, true);  // payload cut short
   uint32_t crc = crc32c::Value(p + 4, 4);
   crc = crc32c::Extend(crc, p + kLogHeaderSize, len);
   if (crc32c::Unmask(DecodeFixed32(p)) != crc) {

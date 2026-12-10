@@ -53,6 +53,27 @@ MUTATIONS = [
      "if (reader.dropped_bytes() > 0 && !reader.dropped_is_tail() && opt_.strict_recovery)", "if (false)", ["version_test"]),
     ("orphan_tables_kept_at_open", "src/db/db_impl.cc",
      "case FileType::kTable: remove = live.count(num) == 0; break;", "case FileType::kTable: remove = false; break;", ["db_test"]),
+    # ---- step 2: compaction ----
+    ("tombstone_dropped_without_base_check", "src/db/db_compaction.cc",
+     "if (p.type == kTypeDeletion && IsBaseLevelForKey(*c->version, out_level, p.user_key)) continue;",
+     "if (p.type == kTypeDeletion) continue;", ["compaction_test", "model_test"]),
+    ("shadowed_versions_kept_by_compaction", "src/db/db_compaction.cc",
+     "if (has_last && p.user_key == Slice(last_user_key)) continue;", "", ["compaction_test"]),
+    ("l0_compaction_does_not_pull_in_overlapping_files", "src/db/compaction.cc",
+     "  if (level > 0) {\n    for (auto& f : v.files_[level])", "  if (true) {\n    for (auto& f : v.files_[level])",
+     ["compaction_test", "model_test"]),
+    ("trivial_move_makes_a_second_filemeta", "src/db/version_set.cc",
+     "if (prev != moved.end()) {", "if (false) {", ["compaction_test"]),
+    ("round_robin_ignores_compact_pointer", "src/db/compaction.cc",
+     "InternalKeyCompare(Slice(f->largest), Slice(compact_pointer[level])) > 0) {", "InternalKeyCompare(Slice(f->largest), Slice(compact_pointer[level])) < 0) {",
+     ["compaction_test"]),
+    ("l0_stop_never_stalls", "src/db/db_impl.cc",
+     "if (imm_ || versions_->current()->NumFiles(0) >= opt_.l0_stop) {", "if (imm_) {", ["compaction_test"]),
+    ("compaction_inputs_not_deleted_from_manifest", "src/db/db_compaction.cc",
+     "for (auto& f : c->inputs[which]) edit.DeleteFile(c->level + which, f->number);", "{}",
+     ["compaction_test", "model_test", "db_test"]),
+    ("missing_current_always_corruption", "src/db/version_set.cc",
+     "if (size > 0) return Status::Corruption", "if (true) return Status::Corruption", ["db_test"]),
 ]
 
 

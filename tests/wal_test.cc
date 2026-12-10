@@ -155,6 +155,26 @@ TEST(Wal, HugeLengthFieldIsRejectedWithoutAllocation) {
   auto got = ReadAll(data, &rd);
   EXPECT_TRUE(got.empty());
   EXPECT_GT(rd->dropped_bytes(), 0u);
+  EXPECT_TRUE(rd->dropped_is_tail());  // it claims to run past the end of the file: a torn tail, like garbage that never landed
+}
+
+TEST(Wal, GarbageInTheLastRecordIsATailButGarbageBeforeValidRecordsIsNot) {
+  std::vector<std::string> recs = {"aaaaaaaaaa", "bbbbbbbbbb", "cccccccccc"};
+  std::vector<size_t> ends;
+  std::string data = WriteLog(recs, &ends);
+  // the last record's bytes replaced by garbage with a huge length field (what an unsynced tail can hold)
+  std::string tail = data;
+  for (size_t i = ends[1]; i < tail.size(); i++) tail[i] = static_cast<char>(0xA5);
+  LogReader* rd;
+  auto got = ReadAll(tail, &rd);
+  EXPECT_EQ(got.size(), 2u);
+  EXPECT_TRUE(rd->dropped_is_tail());
+  // the same garbage in the MIDDLE record, with a short length field and valid records after it: corruption
+  std::string mid = data;
+  EncodeFixed32(mid.data() + ends[0] + 4, 3);
+  got = ReadAll(mid, &rd);
+  EXPECT_EQ(got.size(), 1u);
+  EXPECT_FALSE(rd->dropped_is_tail());
 }
 
 // --- WriteBatch ---------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 // Env: every file operation the engine does goes through here. Reason: one place where each fsync
-// is an explicit call, and a test environment can replace it (see testutil/fault_env.h, step 2).
+// is an explicit call, and a test environment can replace it (see testutil/fault_env.h).
 #pragma once
 #include <cstdint>
 #include <memory>

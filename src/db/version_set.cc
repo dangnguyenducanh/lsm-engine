@@ -4,6 +4,7 @@
 #include <map>
 
 #include "db/filename.h"
+#include "util/failpoint.h"
 #include "wal/log_format.h"
 #include "wal/log_reader.h"
 
@@ -24,14 +25,24 @@ class Builder {
   }
 
   Status Apply(const VersionEdit& e) {
+    // A trivial move deletes a file at one level and adds the same number at the next. Both must be the SAME
+    // FileMeta object: an iterator pinning the old Version holds that object, and it is the object's last owner
+    // that decides when the file is unlinked.
+    std::map<uint64_t, std::shared_ptr<FileMeta>> moved;
     for (const auto& [level, number] : e.deleted_) {
       auto it = files_.find(number);
       if (it == files_.end() || it->second.first != level)
         return Status::Corruption("edit deletes file " + std::to_string(number) + " not present at level " + std::to_string(level));
+      moved[number] = it->second.second;
       files_.erase(it);
     }
     for (const auto& [level, info] : e.added_) {
       if (files_.count(info.number)) return Status::Corruption("edit adds duplicate file " + std::to_string(info.number));
+      auto prev = moved.find(info.number);
+      if (prev != moved.end()) {
+        files_[info.number] = {level, prev->second};
+        continue;
+      }
       auto m = std::make_shared<FileMeta>();
       static_cast<FileInfo&>(*m) = info;
       m->env = env_;
@@ -89,12 +100,21 @@ Status VersionSet::Recover(bool* is_new) {
   if (!s.ok()) return s;
   const std::string cur_path = CurrentFileName(dbname_);
   if (!env_->FileExists(cur_path)) {
-    // Missing CURRENT is "new DB" only for a directory with no engine files (rule 7).
+    // Missing CURRENT is "new DB" only when nothing the user wrote can be in the directory (rule 7). A
+    // crash during the very first Open leaves exactly such a directory: a MANIFEST, an empty WAL and maybe
+    // CURRENT.tmp, because Open had not returned and so nothing was ever acknowledged. Any table or any
+    // non-empty WAL means data exists and CURRENT was lost: refuse rather than start a fresh DB over it
+    // (Open would delete the "orphans").
     for (auto& n : names) {
       uint64_t num;
       FileType t = ParseFileName(n, &num);
-      if (t == FileType::kLog || t == FileType::kTable || t == FileType::kManifest)
-        return Status::Corruption("CURRENT is missing but the directory contains " + n);
+      if (t == FileType::kTable) return Status::Corruption("CURRENT is missing but the directory contains " + n);
+      if (t == FileType::kLog) {
+        uint64_t size = 0;
+        s = env_->GetFileSize(dbname_ + "/" + n, &size);
+        if (!s.ok()) return s;
+        if (size > 0) return Status::Corruption("CURRENT is missing but the directory contains non-empty " + n);
+      }
     }
     *is_new = true;
     return Status::OK();
@@ -185,6 +205,7 @@ Status VersionSet::WriteSnapshot() {
     if (s.ok()) s = f->Close();
     if (!s.ok()) return s;
   }
+  LSM_FAILPOINT("current_tmp_written_before_rename");
   s = env_->RenameFile(tmp, CurrentFileName(dbname_));
   if (s.ok()) s = env_->SyncDir(dbname_);  // makes both the new MANIFEST name and the rename durable
   if (!s.ok()) return s;
@@ -208,15 +229,23 @@ Status VersionSet::LogAndApply(VersionEdit* edit, std::unique_lock<std::mutex>* 
   lk->unlock();
   Status s = manifest_log_->AddRecord(rec);
   if (s.ok()) s = manifest_file_->Flush();
+  LSM_FAILPOINT("manifest_written_before_sync");
+#ifndef LSM_MUTATE_NO_MANIFEST_SYNC  // test-only knob: the crash simulator must notice this missing
   if (s.ok()) s = manifest_file_->Sync();  // the edit is durable before anything it obsoletes may be deleted
+#endif
   lk->lock();
   if (!s.ok()) return s;  // a failed MANIFEST write is not retried; the caller makes the error sticky
   if (stats_) Stats::Add(stats_->manifest_bytes, kLogHeaderSize + rec.size());
   // Deleted files become obsolete only now: the last Version/iterator releasing them unlinks them.
+  // A trivial move deletes a file at one level and adds the same number at the next: that file stays.
   std::vector<std::shared_ptr<FileMeta>> dying;
-  for (const auto& [level, number] : edit->deleted_)
+  for (const auto& [level, number] : edit->deleted_) {
+    bool re_added = false;
+    for (const auto& a : edit->added_) re_added |= a.second.number == number;
+    if (re_added) continue;
     for (auto& f : current_->files_[level])
       if (f->number == number) dying.push_back(f);
+  }
   s = Install(*edit);
   if (!s.ok()) return s;
   for (auto& f : dying) f->obsolete.store(true);

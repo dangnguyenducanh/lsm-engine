@@ -13,8 +13,8 @@
 
 namespace lsm {
 
-// Plain snapshot of the engine's atomic counters (SPEC 4.12). Fields that need a feature that does
-// not exist yet (compaction) stay 0 until it lands.
+// Plain snapshot of the engine's atomic counters (SPEC 4.12). num_compactions counts merges; trivial moves
+// (a MANIFEST edit, no rewrite) are counted separately in trivial_moves.
 struct DbStats {
   uint64_t wal_bytes = 0, sst_bytes_flush = 0, sst_bytes_compaction = 0, manifest_bytes = 0;
   uint64_t user_bytes_written = 0, puts = 0, deletes = 0, gets = 0;
@@ -45,7 +45,9 @@ class DB {
 
   // Test, benchmark and tool hooks.
   virtual Status FlushMemTable() = 0;                       // force flush, wait for it
-  virtual Status CompactRange(Slice begin, Slice end) = 0;  // step 1: flush only; leveled compaction lands in step 2
+  // Flushes, then compacts every level overlapping user keys [begin, end] (empty = open-ended) into the next, top
+  // down, and waits. Afterwards each key of the range exists once, in the bottom level, and removable tombstones are gone.
+  virtual Status CompactRange(Slice begin, Slice end) = 0;
   virtual void WaitForBackgroundIdle() = 0;                 // no flush/compaction running or pending
   virtual std::string GetProperty(const std::string&) = 0;  // "lsm.stats", "lsm.num-files-at-level<N>", "lsm.sstables", "lsm.bg-state"
   virtual DbStats GetStats() const = 0;

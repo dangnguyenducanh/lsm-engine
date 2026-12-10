@@ -28,6 +28,8 @@ TEST(ConcurrencyTest, WritersReadersAndIteratorsStayConsistent) {
   o.write_buffer_size = 16 << 10;
   o.block_size = 512;
   o.block_cache_capacity = 32 << 10;
+  o.target_file_size = 8 << 10;  // small levels, so compactions run all the time beside the readers
+  o.level1_max_bytes = 32 << 10;
   std::unique_ptr<DB> db;
   ASSERT_TRUE(DB::Open(o, dir.path(), &db).ok());
 

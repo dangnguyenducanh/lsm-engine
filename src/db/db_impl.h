@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "cache/table_cache.h"
+#include "db/compaction.h"
 #include "db/version_set.h"
 #include "lsm/db.h"
 #include "memtable/memtable.h"
@@ -43,9 +44,22 @@ class DBImpl : public DB {
   Status MakeRoomForWrite(std::unique_lock<std::mutex>& lk, bool force);
   void RecordBackgroundError(const Status& s);  // mu_ held; sticky, first error wins
 
-  // Background thread: flushes the immutable memtable (compaction arrives in step 2).
+  // Background thread: flush the immutable memtable first, then a manual compaction request, then the
+  // best-scoring automatic compaction. One thread, so versions_ only ever changes on this thread.
+  struct ManualCompaction {
+    int level = 0;
+    bool has_begin = false, has_end = false;
+    std::string begin, end;
+    bool done = false;
+    Status status;
+  };
   void BackgroundLoop();
+  bool HasBackgroundWork();  // mu_ held
   Status FlushImmutable(std::unique_lock<std::mutex>& lk);
+  Status RunManualCompaction(std::unique_lock<std::mutex>& lk);
+  // Runs one compaction (merge or trivial move) and installs it. mu_ held on entry and exit, released
+  // around the merge. Returns OK without installing anything when the DB is shutting down.
+  Status DoCompaction(std::unique_lock<std::mutex>& lk, Compaction* c);
   void IntervalSyncLoop();
 
   // Builds one SSTable from an iterator over internal keys; fdatasyncs it and the directory.
@@ -71,6 +85,8 @@ class DBImpl : public DB {
   std::deque<Writer*> writers_;
   Status bg_error_;
   bool bg_running_ = false;
+  ManualCompaction* manual_ = nullptr;  // pending CompactRange step, owned by the caller's stack
+  std::mutex manual_mu_;                // one CompactRange at a time
   std::string bg_state_ = "idle";
   std::atomic<bool> shutting_down_{false};
   std::thread bg_thread_;

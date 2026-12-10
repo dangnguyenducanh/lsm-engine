@@ -12,7 +12,9 @@ enum class SyncPolicy {
   kInterval,    // a timer thread fdatasyncs the current WAL every sync_interval_ms
 };
 
-enum class CompactionPick { kRoundRobin, kMinOverlap };  // used from step 2 on
+// Which file of an over-full level L>=1 is compacted next: the next one after the previous compaction's end
+// (round robin through the key space), or the one with the least overlap in level L+1 per byte of its own.
+enum class CompactionPick { kRoundRobin, kMinOverlap };
 
 // Defaults equal LevelDB 1.23 so the comparison against it is like for like.
 struct Options {
@@ -25,15 +27,15 @@ struct Options {
   size_t target_file_size = 2u << 20;
   uint64_t level1_max_bytes = 10u << 20;
   int level_multiplier = 10;
-  int l0_compaction_trigger = 4;
-  int l0_slowdown = 8;
-  int l0_stop = 12;
+  int l0_compaction_trigger = 4;  // L0 files that start a compaction
+  int l0_slowdown = 8;            // L0 files at which every write group sleeps 1 ms (must be >= trigger)
+  int l0_stop = 12;               // L0 files at which a full memtable waits for compaction (must be >= slowdown)
   SyncPolicy sync_policy = SyncPolicy::kNever;
   int sync_interval_ms = 100;
   bool strict_recovery = true;  // fail Open on a corrupt MANIFEST (not a torn tail) or a bad record in a non-last WAL
   bool create_if_missing = true;
-  bool allow_trivial_move = true;                                // step 2
-  CompactionPick compaction_pick = CompactionPick::kRoundRobin;  // step 2
+  bool allow_trivial_move = true;  // a file with nothing to merge with is moved down by a MANIFEST edit alone
+  CompactionPick compaction_pick = CompactionPick::kRoundRobin;
   Env* env = nullptr;                                            // nullptr = Env::Default()
 };
 
