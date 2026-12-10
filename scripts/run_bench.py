@@ -35,8 +35,8 @@ BB = "build/release/bench/"
 LABELS = {  # label -> (binary, --engine, extra args)
     "lsm": (BB + "lsm_bench", "lsm", []),
     "lsm-nommap": (BB + "lsm_bench", "lsm", ["--mmap=0"]),         # this engine reading tables with pread + block cache
-    "lsm-base": ("data/lsm_bench_base", "lsm", []),                # binary saved before the step-3 optimisations
-    "lsm-norot": ("data/build-norot/bench/lsm_bench", "lsm", []),  # probe build: old WAL not fdatasynced at rotation (never shipped)
+    "lsm-base": ("data/lsm_bench_base", "lsm", []),                # engine before the mmap and Hash64 changes (scripts/build_probes.sh)
+    "lsm-norot": ("data/build-norot/bench/lsm_bench", "lsm", []),  # probe build (scripts/build_probes.sh): old WAL not fdatasynced at rotation, never shipped
     "leveldb": (BB + "lsm_bench", "leveldb", []),                  # conda-forge 1.23 (GCC build)
     "leveldb-ctl": (BB + "lsm_bench_ctl", "leveldb", []),          # source build, same clang -O2 flags as this engine
     "leveldb-ctl-nommap": (BB + "lsm_bench_ctl", "leveldb", ["--mmap=0"]),  # control with table reads through pread

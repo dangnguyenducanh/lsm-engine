@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instruction-count profile of 200k random point reads (callgrind), the evidence behind the step-3 optimisations.
+# Instruction-count profile of 200k random point reads (callgrind), the evidence behind the read-path optimisations.
 # Usage: scripts/profile_get.sh <lsm_bench binary> <label> [extra lsm_bench args, e.g. --mmap=0]
 # Writes results/profile/callgrind_<label>.txt (total instructions and the top functions). Run it on the benchmark
 # cores and never while a benchmark is running: valgrind would perturb the timings.

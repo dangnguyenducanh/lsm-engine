@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Step-3 re-verification after the src/ changes of step 3 (mmap reads, Hash64): the whole acceptance campaign of
-# steps 1-2 on the final engine commit, one job after the other on cores 13-14. Log: logs/step3_checks.log.
-# Usage: scripts/step3_checks.sh [from-stage]    (stages: tests model fuzz powerloss killnine mutation)
+# The whole verification campaign on the engine as it stands: unit tests on dev/asan/tsan, model test (1000 seeds
+# asan, 100 tsan), fuzz targets, simulated power loss, the kill -9 campaign and the mutation checks, one job after
+# the other on cores 13-14 (about 100 minutes). Log: logs/verify_all.log; scripts/collect_verification.py turns it into
+# results/verification.json.
+# Usage: scripts/verify_all.sh [from-stage]    (stages: tests model fuzz powerloss killnine mutation)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 E="${E:-$HOME/miniconda3/envs/swecy}"
 PY="env PYTHONNOUSERSITE=1 $E/bin/python"
 export ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=print_stacktrace=1 TSAN_OPTIONS=halt_on_error=0
-log=logs/step3_checks.log
+mkdir -p logs
+log=logs/verify_all.log
 from="${1:-tests}"
 stages=(tests model fuzz powerloss killnine mutation)
 go=0

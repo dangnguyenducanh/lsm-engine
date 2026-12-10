@@ -1,4 +1,4 @@
-// End-to-end DB tests for step 1: API behaviour, flush, restart, recovery rules, sync policies,
+// End-to-end DB tests: API behaviour, flush, restart, recovery rules, sync policies,
 // group commit, damaged files. Automatic compaction is switched off here; see compaction_test.cc.
 #include <gtest/gtest.h>
 

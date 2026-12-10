@@ -1,4 +1,4 @@
-// Helpers shared by tests, tools and (later) the benchmark.
+// Helpers shared by tests, tools and the benchmark.
 #pragma once
 #include <cstdint>
 #include <string>

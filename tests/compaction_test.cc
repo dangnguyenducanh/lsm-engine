@@ -586,7 +586,7 @@ TEST(CompactionTest, WriterBlocksAtL0StopUntilCompactionDrainsIt) {
   }
 }
 
-// The step-1 restart test ran on L0-only trees; this one has compaction running, so the MANIFEST carries
+// The restart test in db_test.cc runs on L0-only trees; this one has compaction running, so the MANIFEST carries
 // delete/add edits, trivial moves and compact pointers across 200 close/reopen cycles.
 TEST(CompactionTest, TwoHundredReopenCyclesWithCompaction) {
   TempDir dir("cmp");

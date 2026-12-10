@@ -1,0 +1,318 @@
+start 20:59:59 from tests load 80.30 80.42 71.61 git 337b428
+== scripts/run_tests.sh dev asan tsan (20:59:59, load 80.30 80.42 71.61)
+== dev
+Internal ctest changing into directory: /home/aiface/dangnguyenducanh/swe/lsm-engine/build/dev
+Test project /home/aiface/dangnguyenducanh/swe/lsm-engine/build/dev
+      Start  6: db_test
+      Start  8: model_test
+ 1/12 Test  #8: model_test .......................   Passed   11.57 sec
+      Start  7: memtable_test
+ 2/12 Test  #7: memtable_test ....................   Passed   12.01 sec
+      Start  3: compaction_test
+ 3/12 Test  #3: compaction_test ..................   Passed   10.36 sec
+      Start  4: concurrency_test
+ 4/12 Test  #4: concurrency_test .................   Passed    2.40 sec
+      Start  9: table_test
+ 5/12 Test  #9: table_test .......................   Passed    2.09 sec
+      Start 11: version_test
+ 6/12 Test #11: version_test .....................   Passed    0.89 sec
+      Start  5: crash_sim_test
+ 7/12 Test  #5: crash_sim_test ...................   Passed    0.69 sec
+      Start  1: block_bloom_test
+ 8/12 Test  #1: block_bloom_test .................   Passed    0.53 sec
+      Start 12: wal_test
+ 9/12 Test #12: wal_test .........................   Passed    0.08 sec
+      Start  2: cache_test
+10/12 Test  #2: cache_test .......................   Passed    0.03 sec
+      Start 10: util_test
+11/12 Test #10: util_test ........................   Passed    0.01 sec
+12/12 Test  #6: db_test ..........................   Passed   49.86 sec
+
+100% tests passed, 0 tests failed out of 12
+
+Total Test time (real) =  49.86 sec
+== asan
+Internal ctest changing into directory: /home/aiface/dangnguyenducanh/swe/lsm-engine/build/asan
+Test project /home/aiface/dangnguyenducanh/swe/lsm-engine/build/asan
+      Start  8: model_test
+      Start  6: db_test
+ 1/12 Test  #6: db_test ..........................   Passed   58.09 sec
+      Start  3: compaction_test
+ 2/12 Test  #8: model_test .......................   Passed   59.81 sec
+      Start  4: concurrency_test
+ 3/12 Test  #4: concurrency_test .................   Passed    6.91 sec
+      Start  7: memtable_test
+ 4/12 Test  #7: memtable_test ....................   Passed    5.58 sec
+      Start  9: table_test
+ 5/12 Test  #9: table_test .......................   Passed    6.31 sec
+      Start  5: crash_sim_test
+ 6/12 Test  #5: crash_sim_test ...................   Passed    2.64 sec
+      Start 11: version_test
+ 7/12 Test #11: version_test .....................   Passed    0.66 sec
+      Start  1: block_bloom_test
+ 8/12 Test  #1: block_bloom_test .................   Passed    0.91 sec
+      Start 12: wal_test
+ 9/12 Test #12: wal_test .........................   Passed    0.28 sec
+      Start  2: cache_test
+10/12 Test  #2: cache_test .......................   Passed    0.08 sec
+      Start 10: util_test
+11/12 Test #10: util_test ........................   Passed    0.03 sec
+12/12 Test  #3: compaction_test ..................   Passed   27.73 sec
+
+100% tests passed, 0 tests failed out of 12
+
+Total Test time (real) =  85.84 sec
+== tsan
+Internal ctest changing into directory: /home/aiface/dangnguyenducanh/swe/lsm-engine/build/tsan
+Test project /home/aiface/dangnguyenducanh/swe/lsm-engine/build/tsan
+      Start  8: model_test
+      Start  6: db_test
+ 1/12 Test  #6: db_test ..........................   Passed   69.37 sec
+      Start  3: compaction_test
+ 2/12 Test  #3: compaction_test ..................   Passed   50.01 sec
+      Start  4: concurrency_test
+ 3/12 Test  #4: concurrency_test .................   Passed   15.32 sec
+      Start  7: memtable_test
+ 4/12 Test  #7: memtable_test ....................   Passed   12.38 sec
+      Start  9: table_test
+ 5/12 Test  #8: model_test .......................   Passed  147.93 sec
+      Start  5: crash_sim_test
+ 6/12 Test  #9: table_test .......................   Passed    4.15 sec
+      Start  1: block_bloom_test
+ 7/12 Test  #1: block_bloom_test .................   Passed    2.69 sec
+      Start 11: version_test
+ 8/12 Test  #5: crash_sim_test ...................   Passed    6.47 sec
+      Start 12: wal_test
+ 9/12 Test #12: wal_test .........................   Passed    0.53 sec
+      Start  2: cache_test
+10/12 Test #11: version_test .....................   Passed    1.04 sec
+      Start 10: util_test
+11/12 Test #10: util_test ........................   Passed    0.11 sec
+12/12 Test  #2: cache_test .......................   Passed    0.33 sec
+
+100% tests passed, 0 tests failed out of 12
+
+Total Test time (real) = 155.27 sec
+   exit 0
+== scripts/run_model.sh asan 1000 (21:08:02, load 70.53 75.81 73.26)
+model_test asan: seeds 1..1000 x 5000 ops, exit 0/0, 548 s, load 57.48 63.02 68.15
+      2 [  PASSED  ] 1 test.
+   exit 0
+== scripts/run_model.sh tsan 100 (21:17:10, load 57.48 63.02 68.15)
+model_test tsan: seeds 1..100 x 5000 ops, exit 0/0, 119 s, load 58.38 61.80 67.14
+      2 [  PASSED  ] 1 test.
+   exit 0
+== scripts/run_fuzz.sh 60 (21:19:09, load 58.38 61.80 67.14)
+== fuzz_block (60 s)
+stat::number_of_executed_units: 5515024
+stat::average_exec_per_sec:     90410
+OK fuzz_block
+== fuzz_table (60 s)
+stat::number_of_executed_units: 8059607
+stat::average_exec_per_sec:     132124
+OK fuzz_table
+== fuzz_log (60 s)
+stat::number_of_executed_units: 2157566
+stat::average_exec_per_sec:     35369
+OK fuzz_log
+== fuzz_version_edit (60 s)
+stat::number_of_executed_units: 7807468
+stat::average_exec_per_sec:     127991
+OK fuzz_version_edit
+== fuzz_write_batch (60 s)
+stat::number_of_executed_units: 13762195
+stat::average_exec_per_sec:     225609
+OK fuzz_write_batch
+   exit 0
+== taskset -c 13,14 build/asan/crash_sim_test (21:24:48, load 52.27 55.07 62.63)
+Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from CrashSimTest
+[ RUN      ] CrashSimTest.PowerLossCyclesKeepEveryAcknowledgedWrite
+crash_sim: 500 seeds x 10 cycles = 5000 crash/recover cycles; 4246 died mid-operation, 2344 lost acknowledged-but-unsynced ops (kNever/kInterval only), 73 in-flight ops landed anyway; background work before the crashes: 24948 compactions+trivial moves, 13450 flushes
+[       OK ] CrashSimTest.PowerLossCyclesKeepEveryAcknowledgedWrite (38750 ms)
+[----------] 1 test from CrashSimTest (38750 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (38750 ms total)
+[  PASSED  ] 1 test.
+   exit 0
+== taskset -c 13,14 build/tsan/crash_sim_test (21:25:26, load 53.76 54.97 62.27)
+Running main() from /home/conda/feedstock_root/build_artifacts/bld/rattler-build_gtest_1786419392/work/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from CrashSimTest
+[ RUN      ] CrashSimTest.PowerLossCyclesKeepEveryAcknowledgedWrite
+crash_sim: 100 seeds x 10 cycles = 1000 crash/recover cycles; 821 died mid-operation, 470 lost acknowledged-but-unsynced ops (kNever/kInterval only), 18 in-flight ops landed anyway; background work before the crashes: 5408 compactions+trivial moves, 2991 flushes
+[       OK ] CrashSimTest.PowerLossCyclesKeepEveryAcknowledgedWrite (11746 ms)
+[----------] 1 test from CrashSimTest (11746 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (11747 ms total)
+[  PASSED  ] 1 test.
+   exit 0
+== env PYTHONNOUSERSITE=1 /home/aiface/miniconda3/envs/swecy/bin/python scripts/mutation_crash_sim.py (21:25:38, load 49.87 54.10 61.91)
+clean build: PASS
+NO_SST_SYNC        CAUGHT  FAILED seed 1 cycle 2: state differs from model(91): missing key t0k00000033 (op 78 of thread 0) (policy 0, base 8, acked 91, recovered 91)
+NO_MANIFEST_SYNC   CAUGHT  FAILED seed 1 cycle 2: state differs from model(87): missing key t0k00000033 (op 78 of thread 0) (policy 0, base 8, acked 94, recovered 87)
+NO_ROTATE_SYNC     CAUGHT  FAILED seed 1 cycle 1: LOST acknowledged operations: recovered 0 < required 8 (policy 0, base 0, acked 13, recovered 0)
+   exit 0
+== env PYTHONNOUSERSITE=1 /home/aiface/miniconda3/envs/swecy/bin/python scripts/run_crash.py calibrate (21:27:44, load 53.08 53.96 60.87)
+wal_before_write                              never     threads 4: 1818 hits in 8s
+wal_torn_write                                never     threads 1: 3450 hits in 8s
+wal_after_write_before_sync                   every     threads 4: 553 hits in 8s
+wal_rotate_new_log_created                    never     threads 1: 82 hits in 8s
+memtable_after_wal_before_insert              never     threads 4: 3286 hits in 8s
+flush_mid_sst                                 interval  threads 1: 11076 hits in 8s
+flush_sst_synced_before_manifest              never     threads 4: 81 hits in 8s
+manifest_torn_write                           never     threads 1: 196 hits in 8s
+manifest_written_before_sync                  interval  threads 1: 195 hits in 8s
+current_tmp_written_before_rename             never     threads 4: 1 hits in 8s
+flush_manifest_done_before_wal_delete         interval  threads 1: 85 hits in 8s
+compact_mid_output                            never     threads 1: 15651 hits in 8s
+compact_outputs_synced_before_manifest        never     threads 4: 62 hits in 8s
+compact_manifest_done_before_input_delete     never     threads 1: 61 hits in 8s
+compact_trivial_move_before_manifest          never     threads 1: 14 hits in 8s
+recovery_after_replay_before_manifest         never     threads 1: 1 hits in 8s
+recovery_after_flush_before_wal_delete        interval  threads 4: 1 hits in 8s
+   exit 0
+== env PYTHONNOUSERSITE=1 /home/aiface/miniconda3/envs/swecy/bin/python scripts/run_crash.py run (21:30:04, load 56.37 56.33 60.87)
+[     57s] 20 runs, 0 violations; last: failpoint wal_before_write ok=True
+[    101s] 40 runs, 0 violations; last: failpoint wal_torn_write ok=True
+[    150s] 60 runs, 0 violations; last: failpoint wal_after_write_before_sync ok=True
+[    225s] 80 runs, 0 violations; last: failpoint memtable_after_wal_before_insert ok=True
+[    348s] 100 runs, 0 violations; last: failpoint flush_mid_sst ok=True
+[    466s] 120 runs, 0 violations; last: failpoint flush_sst_synced_before_manifest ok=True
+[    620s] 140 runs, 0 violations; last: failpoint flush_sst_synced_before_manifest ok=True
+[    756s] 160 runs, 0 violations; last: failpoint manifest_torn_write ok=True
+[    870s] 180 runs, 0 violations; last: failpoint current_tmp_written_before_rename ok=True
+[    918s] 200 runs, 0 violations; last: failpoint manifest_written_before_sync ok=True
+[   1026s] 220 runs, 0 violations; last: failpoint compact_mid_output ok=True
+[   1175s] 240 runs, 0 violations; last: failpoint compact_outputs_synced_before_manifest ok=True
+[   1245s] 260 runs, 0 violations; last: failpoint compact_manifest_done_before_input_delete ok=True
+[   1323s] 280 runs, 0 violations; last: failpoint compact_trivial_move_before_manifest ok=True
+[   1362s] 300 runs, 0 violations; last: failpoint recovery_after_replay_before_manifest ok=True
+[   1407s] 320 runs, 0 violations; last: failpoint recovery_after_flush_before_wal_delete ok=True
+[   1455s] 340 runs, 0 violations; last: timed  ok=True
+[   1495s] 360 runs, 0 violations; last: timed  ok=True
+[   1528s] 380 runs, 0 violations; last: timed  ok=True
+[   1576s] 400 runs, 0 violations; last: timed  ok=True
+[   1623s] 420 runs, 0 violations; last: timed  ok=True
+[   1661s] 440 runs, 0 violations; last: failpoint compact_trivial_move_before_manifest ok=True
+[   1719s] 460 runs, 0 violations; last: timed  ok=True
+[   1770s] 480 runs, 0 violations; last: timed  ok=True
+[   1852s] 500 runs, 0 violations; last: timed  ok=True
+[   1927s] 520 runs, 0 violations; last: timed  ok=True
+[   2001s] 540 runs, 0 violations; last: timed  ok=True
+[   2062s] 560 runs, 0 violations; last: failpoint compact_trivial_move_before_manifest ok=True
+[   2100s] 580 runs, 0 violations; last: timed  ok=True
+[   2139s] 600 runs, 0 violations; last: timed  ok=True
+[   2188s] 620 runs, 0 violations; last: timed  ok=True
+[   2252s] 640 runs, 0 violations; last: timed  ok=True
+top-up round 0: short sites ['compact_trivial_move_before_manifest'], need flush 41 compact 0
+[   2310s] 660 runs, 0 violations; last: timed  ok=True
+top-up round 1: short sites [], need flush 40 compact 0
+[   2364s] 680 runs, 0 violations; last: timed  ok=True
+top-up round 2: short sites [], need flush 39 compact 0
+[   2416s] 700 runs, 0 violations; last: timed  ok=True
+top-up round 3: short sites [], need flush 38 compact 0
+[   2475s] 720 runs, 0 violations; last: timed  ok=True
+top-up round 4: short sites [], need flush 37 compact 0
+[   2563s] 740 runs, 0 violations; last: timed  ok=True
+top-up round 5: short sites [], need flush 37 compact 0
+[   2617s] 760 runs, 0 violations; last: timed  ok=True
+top-up round 6: short sites [], need flush 35 compact 0
+[   2670s] 780 runs, 0 violations; last: timed  ok=True
+top-up round 7: short sites [], need flush 32 compact 0
+[   2725s] 800 runs, 0 violations; last: timed  ok=True
+top-up round 8: short sites [], need flush 31 compact 0
+[   2776s] 820 runs, 0 violations; last: timed  ok=True
+top-up round 9: short sites [], need flush 31 compact 0
+[   2828s] 840 runs, 0 violations; last: timed  ok=True
+top-up round 10: short sites [], need flush 24 compact 0
+[   2874s] 860 runs, 0 violations; last: timed  ok=True
+top-up round 11: short sites [], need flush 22 compact 0
+[   2913s] 880 runs, 0 violations; last: timed  ok=True
+top-up round 12: short sites [], need flush 20 compact 0
+[   2953s] 900 runs, 0 violations; last: timed  ok=True
+top-up round 13: short sites [], need flush 19 compact 0
+[   2992s] 920 runs, 0 violations; last: timed  ok=True
+top-up round 14: short sites [], need flush 16 compact 0
+[   3045s] 940 runs, 0 violations; last: timed  ok=True
+top-up round 15: short sites [], need flush 15 compact 0
+[   3090s] 960 runs, 0 violations; last: timed  ok=True
+top-up round 16: short sites [], need flush 13 compact 0
+[   3137s] 980 runs, 0 violations; last: timed  ok=True
+top-up round 17: short sites [], need flush 10 compact 0
+[   3174s] 1000 runs, 0 violations; last: timed  ok=True
+top-up round 18: short sites [], need flush 10 compact 0
+[   3222s] 1020 runs, 0 violations; last: timed  ok=True
+top-up round 19: short sites [], need flush 8 compact 0
+[   3270s] 1040 runs, 0 violations; last: timed  ok=True
+top-up round 20: short sites [], need flush 5 compact 0
+[   3322s] 1060 runs, 0 violations; last: timed  ok=True
+top-up round 21: short sites [], need flush 4 compact 0
+[   3365s] 1080 runs, 0 violations; last: timed  ok=True
+top-up round 22: short sites [], need flush 1 compact 0
+[   3396s] 1100 runs, 0 violations; last: timed  ok=True
+{
+ "kill9_runs_total": 1104,
+ "violations": 0,
+ "pass": true,
+ "bg_state_of_last_ack": {
+  "idle": 218,
+  "compact": 480,
+  "flush": 62
+ },
+ "failpoint_counted_by_site": {
+  "wal_before_write": 20,
+  "wal_torn_write": 20,
+  "wal_after_write_before_sync": 20,
+  "wal_rotate_new_log_created": 20,
+  "memtable_after_wal_before_insert": 20,
+  "flush_mid_sst": 20,
+  "flush_sst_synced_before_manifest": 20,
+  "manifest_torn_write": 20,
+  "manifest_written_before_sync": 20,
+  "current_tmp_written_before_rename": 20,
+  "flush_manifest_done_before_wal_delete": 20,
+  "compact_mid_output": 20,
+  "compact_outputs_synced_before_manifest": 20,
+  "compact_manifest_done_before_input_delete": 20,
+  "compact_trivial_move_before_manifest": 24,
+  "recovery_after_replay_before_manifest": 20,
+  "recovery_after_flush_before_wal_delete": 20
+ }
+}
+   exit 0
+== env PYTHONNOUSERSITE=1 /home/aiface/miniconda3/envs/swecy/bin/python scripts/mutation_check.py (22:26:55, load 31.80 35.04 42.98)
+KILLED  wal_crc_not_checked                                     caught by: wal_test
+KILLED  varint32_overflow_accepted                              caught by: util_test
+KILLED  batch_count_not_checked                                 caught by: wal_test
+KILLED  block_restart_interval_off_by_one                       caught by: table_test
+KILLED  bloom_forgets_last_key                                  caught by: block_bloom_test
+KILLED  bloom_wrong_probe_count                                 caught by: block_bloom_test
+KILLED  footer_crc_skipped                                      caught by: table_test
+KILLED  lru_does_not_promote_on_hit                             caught by: cache_test
+KILLED  get_reads_l0_oldest_first                               caught by: db_test, version_test, model_test
+KILLED  iterator_does_not_hide_older_versions_of_deleted_key    caught by: db_test, model_test
+KILLED  lookup_key_uses_deletion_type                           caught by: db_test, wal_test
+KILLED  recovery_skips_the_last_wal                             caught by: db_test, model_test
+KILLED  flush_deletes_the_live_wal                              caught by: db_test, model_test
+KILLED  sequence_not_resumed_after_wal_replay                   caught by: db_test
+KILLED  recovery_ignores_torn_tail_rule                         caught by: version_test
+KILLED  orphan_tables_kept_at_open                              caught by: db_test
+KILLED  tombstone_dropped_without_base_check                    caught by: compaction_test, model_test
+KILLED  shadowed_versions_kept_by_compaction                    caught by: compaction_test
+KILLED  l0_compaction_does_not_pull_in_overlapping_files        caught by: compaction_test, model_test
+KILLED  trivial_move_makes_a_second_filemeta                    caught by: compaction_test
+KILLED  round_robin_ignores_compact_pointer                     caught by: compaction_test
+KILLED  l0_stop_never_stalls                                    caught by: compaction_test
+KILLED  compaction_inputs_not_deleted_from_manifest             caught by: compaction_test, model_test
+KILLED  missing_current_always_corruption                       caught by: db_test
+KILLED  mapped_block_checks_skipped                             caught by: table_test
+KILLED  mapped_view_not_pinned_by_keepalive                     caught by: table_test
+all mutations were caught
+   exit 0
+done 22:35:55

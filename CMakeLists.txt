@@ -8,7 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(LSM_BUILD_TESTS "build unit/model tests" ON)
 option(LSM_BUILD_TOOLS "build lsm_dump and friends" ON)
-option(LSM_BUILD_BENCH "build lsm_bench (needs LevelDB; step 3)" ON)
+option(LSM_BUILD_BENCH "build lsm_bench (needs LevelDB)" ON)
 option(LSM_BUILD_FUZZ "build libFuzzer targets (needs clang)" OFF)
 option(LSM_FAILPOINTS "compile in kill failpoints (crash campaign build only)" OFF)
 set(LSM_SANITIZE "" CACHE STRING "semicolon list passed to -fsanitize, e.g. address;undefined or thread")

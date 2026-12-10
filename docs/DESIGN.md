@@ -1,9 +1,8 @@
 # Design notes
 
 This is where I write down what I chose, what I rejected, and what each choice costs. The byte layouts are
-in [FORMAT.md](FORMAT.md); the contract and the algorithms with their sources are in `SPEC.md`. First full
-draft, written at the end of step 2 (compaction and crash safety). Numbers for performance come later and live
-in `results/`; nothing here quotes a benchmark.
+in [FORMAT.md](FORMAT.md); the contract and the algorithms with their sources are in `SPEC.md`. Sections 1-8 are
+the reasoning; section 9 ties each choice to a measurement in `results/`. The README has the results tables.
 
 ## 1. Shape of the engine
 
@@ -83,8 +82,8 @@ second object for the same number would let the compaction's own bookkeeping unl
 `SequentialLoadUsesTrivialMovesAndKeepsFilesReadable` pin this down.
 
 The MANIFEST is a log of `VersionEdit`s. It is rewritten as one snapshot record at every `Open` and never rolls
-over while the process runs (documented ceiling: a very long run grows it; I will report the size reached in the
-benchmark runs).
+over while the process runs (documented ceiling: a very long run grows it; it reached 0.96 MB in the 20M-key
+run, section 9).
 
 ## 5. Leveled compaction
 
@@ -118,7 +117,7 @@ produced. Read amplification is bounded by L0 files + one file per level; write 
 **Stalls.** With >= 8 L0 files each write group sleeps 1 ms; with 12 the writer waits for compaction; a full
 memtable waits for the previous flush. The tests show that L0 never exceeds `l0_stop` and that stall time is
 non-zero when compaction cannot keep up. One background thread means a long compaction delays a flush; the stall
-plot in the benchmark step will show how much. Rejected for now: a second thread for flushes (RocksDB has one).
+plot of the long run (section 9) shows how much. Rejected for now: a second thread for flushes (RocksDB has one).
 
 ## 6. Recovery and the ordering rules
 
@@ -174,3 +173,29 @@ model: reordering of writes inside a file, torn sectors, disks that lie about fs
   Upgrade path: sync it from the background thread before the flush that retires it, which needs the crash campaign rerun.
 * With `mmap_reads = false` every block read zero-fills its 4 KiB buffer before `pread` (17 % of the instructions of a
   Get in `results/profile/callgrind_final-pread.txt`). Upgrade path: allocate without initialising.
+
+## 9. What the measurements say about these choices
+
+Every figure names its file; the commands that produced them are in the README.
+
+* **Group commit pays.** With `kEveryWrite` one thread does 147 writes/s (one `fdatasync` each); 16 threads do 960
+  writes/s at a mean commit group of 10.1 (`results/tables/e5.md`). Without sync the number of threads changes
+  nothing (88k-141k writes/s from 1 to 16 threads on two cores), so the one-mutex write path is not the limit here.
+* **The rotation sync costs sequential fills, not much else.** `fillseq` runs 1.31x faster with the old-WAL
+  `fdatasync` removed (7 reps), and fillrandom, overwrite, deleterandom, readrandom and readseq move by less than 10 %
+  (`results/paired_ratios.csv`, rows `rotprobe`). I kept the sync: it is what bounds the loss under `kNever`.
+* **mmap reads were the biggest single win.** `readrandom` 1.79x faster than the same engine with `pread` and
+  the block cache (9 of 9 paired reps); 30 % fewer instructions per Get under callgrind
+  (`results/profile/callgrind_*.txt`). The block cache stops mattering for mapped tables (E4).
+* **The Bloom filter behaves as the formula says.** Measured false-positive rate 0.0919 / 0.00821 / 0.00045 at
+  5 / 10 / 16 bits per key against 0.0916 / 0.00819 / 0.00046 predicted (`results/tables/e3_readmissing.md`).
+* **Trivial moves halve the write amplification of a sequential load** (4.04 -> 2.17 at 16 MiB buffers) and a bigger
+  write buffer lowers the random-load write amplification (11.2 / 6.9 / 5.7 at 1 / 4 / 16 MiB) (`results/tables/e6.md`).
+* **L0 stalls are visible.** In the 20M-key run the writer was blocked 229 s (run 0) and 338 s (run 1) in total
+  (`stall_micros` in `results/raw/e7.jsonl`); after the first five minutes the median second completes about 720 writes (one per ms, the
+  slowdown rule) and the busiest seconds 80k-250k (compaction has just cleared L0). LevelDB shows the same shape because it uses the
+  same triggers. With a single background thread a long compaction delays flushes; a second thread for flushes is the
+  first thing I would try.
+* **Where I am slower and why I think so.** `deleterandom` 0.52x and `readseq` 0.70x of LevelDB (paired medians) are not
+  explained by the rotation sync. I did not trace them. The writer stalls (deleterandom) and the per-entry cost of the
+  block iterator (readseq: `Block::Iter::ParseNext` and `Decode` are 24 % of a Get) are the suspects.

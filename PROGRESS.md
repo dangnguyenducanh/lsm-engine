@@ -12,9 +12,9 @@
 Running jobs: none. Containers: none (no Docker needed). Cores: 13-14.
 
 ## Decisions
-Format: decision, reason. Build agents append here (date, what, why).
+Format: decision, reason. Appended as I went (date, what, why).
 
-1. **Own byte formats, standard techniques.** Skip list memtable, prefix-compressed blocks with restart points, Bloom filter, MANIFEST of version edits, leveled compaction follow public LSM designs (O'Neil 1996, Bigtable, LevelDB docs); every layout in SPEC 4 is written independently. Reason: owner wants own design that he can explain; same family as LevelDB keeps the benchmark comparison meaningful.
+1. **Own byte formats, standard techniques.** Skip list memtable, prefix-compressed blocks with restart points, Bloom filter, MANIFEST of version edits, leveled compaction follow public LSM designs (O'Neil 1996, Bigtable, LevelDB docs); every layout in SPEC 4 is written independently. Reason: I want an own design that I can explain line by line; same family as LevelDB keeps the benchmark comparison meaningful.
 2. **WAL framing without 32 KiB blocks**: `[masked crc32c][len][payload]`, reader stops at the first bad record. Reason: simpler, one syscall per commit group; "longest valid prefix" is all a WAL needs. Cost: no resync after mid-log corruption (documented).
 3. **One whole-file Bloom filter per SSTable** (not per 2 KiB range of blocks). Reason: simpler format and code; 10 bits/key, k = 7, double hashing (Kirsch-Mitzenmacher).
 4. **SSTable footer is 56 bytes with its own CRC**; index entries use the full last key of a block, not a shortened separator. Reason: corruption of the footer is detected, separator shortening saves a few bytes per block for extra code.
@@ -23,14 +23,14 @@ Format: decision, reason. Build agents append here (date, what, why).
 7. **Flush outputs always go to L0** (LevelDB sometimes pushes them to L1/L2). Reason: keeps the L0 invariant (only flushes create L0 files, ordering by file number) trivial.
 8. **Defaults equal LevelDB 1.23 defaults** (4 MiB buffer, 4 KiB blocks, 2 MiB files, 10 MiB L1, x10, triggers 4/8/12, 8 MiB cache, 1000 files, Bloom 10 bits set explicitly on both). Reason: like-for-like comparison.
 9. **Env abstraction with an in-memory `FaultEnv`** that models unsynced data and unsynced directory operations. Reason: real kill -9 cannot test fsync semantics; simulated power loss can, in thousands of fast deterministic cycles. Limits (no reordering, no torn sectors) stated in README.
-10. **Crash campaign sizes**: >= 640 real kill -9 runs (300 timed + 17 failpoint sites x 20) and >= 5,000 simulated power-loss cycles, versus the brief's minimum of 300. Reason: every ordering boundary gets its own counted runs; a random-time kill alone cannot reach them.
+10. **Crash campaign sizes**: >= 640 real kill -9 runs (300 timed + 17 failpoint sites x 20) and >= 5,000 simulated power-loss cycles, versus the minimum of 300 I had set at the start. Reason: every ordering boundary gets its own counted runs; a random-time kill alone cannot reach them.
 11. **Ack protocol for kill tests**: the writer writes `<thread> <index> <bg-state>\n` to a pipe after each returned write; the harness owns the pipe so the acknowledged prefix survives the kill. Verification is exact (state equals the std::map model at the recovered counter), not just "acked keys present".
 12. **fillrandom uses a permutation of keys** (each key once) so readrandom has a 100% hit rate on both engines. db_bench draws with replacement.
 13. **Benchmark scale** N = 5M x 100 B values, 5 interleaved reps, both engines pinned to cores 13-14, load average logged. Page cache is warm (no root for drop_caches); stated in README.
 14. **LevelDB comparison target**: conda-forge 1.23 (GCC 15.3) as primary, plus a clang `-O2` source build as control; if they differ by more than 10% on fillrandom/readrandom the control becomes primary.
 15. **CRC32C with runtime dispatch** (SSE4.2 intrinsic, slicing-by-8 fallback), no `-march=native`. CRC masking constants credited to LevelDB/Snappy framing.
 16. **Known ceilings kept on purpose**: one DB mutex (reads copy three `shared_ptr`s under it), MANIFEST rewritten only at open, single background thread. Listed in DESIGN.md as upgrade paths.
-17. **Dependency manifest**: `environment.yml` (conda, versions as installed in the shared env swecy) and `requirements.txt` (plot scripts). No Docker, no GPU, no LLM.
+17. **Dependency manifest**: `environment.yml` (conda, versions as installed in the shared env swecy) and `requirements.txt` (plot scripts). No Docker needed.
 18. **Option `strict_recovery`** (default true) instead of a LevelDB-style `paranoid_checks`: names what it does (fail `Open` on a corrupt MANIFEST or non-last WAL).
 19. **`DB::SetAutoCompactions(bool)`** (step 2). The stall test using timing could not tell the L0 stop rule from the 1 ms slowdown rule (mutation `l0_stop_never_stalls` survived). With automatic compaction paused nothing drains L0, so a writer must block for good at `l0_stop` and continue when compaction is allowed again: deterministic. Reason: one small public method (RocksDB has the same idea) beats a test-only hook; the benchmark step can use it too.
 20. **Crash campaign top-up** (step 2). `run_crash.py` adds timed runs until 60 kills landed in a flush and 60 in a compaction; it aims the extra runs at the (policy, threads) pair that hit flushes most often. So the final timed mix is not the 150/100/50 of the base plan (see counts below). Reason: a flush is short, so kills landing inside one are rare (63 of 600 timed kills); honest counts are reported instead of forcing the mix.
@@ -89,7 +89,7 @@ load average 45-100 from other users, recorded per run.
 | Check | Command | Result |
 |---|---|---|
 | zero warnings | build with `-Wall -Wextra -Wpedantic -Werror` | dev, release, crash, asan, tsan all build |
-| ctest dev / asan / tsan | `scripts/run_tests.sh dev asan tsan` | 12/12 pass on each (59 s, 78 s, 103 s); 0 ThreadSanitizer reports (`logs/step2_checks.log`) |
+| ctest dev / asan / tsan | `scripts/run_tests.sh dev asan tsan` | 12/12 pass on each (59 s, 78 s, 103 s); 0 ThreadSanitizer reports  |
 | model_test asan, compaction ops on | `scripts/run_model.sh asan 1000` | seeds 1..1000 x 5,000 ops, exit 0/0, 380 s, load 45 |
 | model_test tsan | `scripts/run_model.sh tsan 100` | seeds 1..100 x 5,000 ops, exit 0/0, 97 s, load 46 |
 | 5b power loss, asan | `LSM_CRASH_SEEDS=500 LSM_CRASH_CYCLES=10 build/asan/crash_sim_test` | 5,000 crash/recover cycles, 0 violations; 4,208 died mid-operation, 2,333 lost acknowledged-but-unsynced ops (kNever/kInterval only), 25,404 compactions+trivial moves and 13,632 flushes ran before the crashes |

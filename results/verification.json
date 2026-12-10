@@ -1,0 +1,135 @@
+{
+ "log": "results/verification/verify_all.txt",
+ "ctest": {
+  "dev": {
+   "tests": 12,
+   "failed": 0,
+   "ok": true
+  },
+  "asan": {
+   "tests": 12,
+   "failed": 0,
+   "ok": true
+  },
+  "tsan": {
+   "tests": 12,
+   "failed": 0,
+   "ok": true
+  }
+ },
+ "model_test": {
+  "asan": {
+   "seeds": 1000,
+   "ops_per_seed": 5000,
+   "exit_codes": [
+    0,
+    0
+   ],
+   "seconds": 548,
+   "load": "57.48 63.02 68.15",
+   "ok": true
+  },
+  "tsan": {
+   "seeds": 100,
+   "ops_per_seed": 5000,
+   "exit_codes": [
+    0,
+    0
+   ],
+   "seconds": 119,
+   "load": "58.38 61.80 67.14",
+   "ok": true
+  }
+ },
+ "fuzz": {
+  "fuzz_block": {
+   "seconds": 60,
+   "executed_units": 5515024,
+   "ok": true
+  },
+  "fuzz_table": {
+   "seconds": 60,
+   "executed_units": 8059607,
+   "ok": true
+  },
+  "fuzz_log": {
+   "seconds": 60,
+   "executed_units": 2157566,
+   "ok": true
+  },
+  "fuzz_version_edit": {
+   "seconds": 60,
+   "executed_units": 7807468,
+   "ok": true
+  },
+  "fuzz_write_batch": {
+   "seconds": 60,
+   "executed_units": 13762195,
+   "ok": true
+  }
+ },
+ "power_loss": {
+  "asan": {
+   "seeds": 500,
+   "cycles": 5000,
+   "died_mid_operation": 4246,
+   "lost_unsynced_ops": 2344,
+   "inflight_landed": 73,
+   "compactions_and_trivial_moves": 24948,
+   "flushes": 13450,
+   "ok": true
+  },
+  "tsan": {
+   "seeds": 100,
+   "cycles": 1000,
+   "died_mid_operation": 821,
+   "lost_unsynced_ops": 470,
+   "inflight_landed": 18,
+   "compactions_and_trivial_moves": 5408,
+   "flushes": 2991,
+   "ok": true
+  }
+ },
+ "power_loss_mutations": {
+  "clean_build_passes": true,
+  "NO_SST_SYNC": true,
+  "NO_MANIFEST_SYNC": true,
+  "NO_ROTATE_SYNC": true
+ },
+ "library_mutations": {
+  "wal_crc_not_checked": true,
+  "varint32_overflow_accepted": true,
+  "batch_count_not_checked": true,
+  "block_restart_interval_off_by_one": true,
+  "bloom_forgets_last_key": true,
+  "bloom_wrong_probe_count": true,
+  "footer_crc_skipped": true,
+  "lru_does_not_promote_on_hit": true,
+  "get_reads_l0_oldest_first": true,
+  "iterator_does_not_hide_older_versions_of_deleted_key": true,
+  "lookup_key_uses_deletion_type": true,
+  "recovery_skips_the_last_wal": true,
+  "flush_deletes_the_live_wal": true,
+  "sequence_not_resumed_after_wal_replay": true,
+  "recovery_ignores_torn_tail_rule": true,
+  "orphan_tables_kept_at_open": true,
+  "tombstone_dropped_without_base_check": true,
+  "shadowed_versions_kept_by_compaction": true,
+  "l0_compaction_does_not_pull_in_overlapping_files": true,
+  "trivial_move_makes_a_second_filemeta": true,
+  "round_robin_ignores_compact_pointer": true,
+  "l0_stop_never_stalls": true,
+  "compaction_inputs_not_deleted_from_manifest": true,
+  "missing_current_always_corruption": true,
+  "mapped_block_checks_skipped": true,
+  "mapped_view_not_pinned_by_keepalive": true
+ },
+ "load_at_start": "80.30 80.42 71.61",
+ "git_sha": "337b428",
+ "library_mutations_summary": {
+  "total": 26,
+  "killed": 26,
+  "all_caught": true
+ },
+ "ok": true
+}
