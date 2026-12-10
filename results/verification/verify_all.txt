@@ -1,8 +1,8 @@
 start 20:59:59 from tests load 80.30 80.42 71.61 git 337b428
 == scripts/run_tests.sh dev asan tsan (20:59:59, load 80.30 80.42 71.61)
 == dev
-Internal ctest changing into directory: /home/aiface/dangnguyenducanh/swe/lsm-engine/build/dev
-Test project /home/aiface/dangnguyenducanh/swe/lsm-engine/build/dev
+Internal ctest changing into directory: build/dev
+Test project build/dev
       Start  6: db_test
       Start  8: model_test
  1/12 Test  #8: model_test .......................   Passed   11.57 sec
@@ -32,8 +32,8 @@ Test project /home/aiface/dangnguyenducanh/swe/lsm-engine/build/dev
 
 Total Test time (real) =  49.86 sec
 == asan
-Internal ctest changing into directory: /home/aiface/dangnguyenducanh/swe/lsm-engine/build/asan
-Test project /home/aiface/dangnguyenducanh/swe/lsm-engine/build/asan
+Internal ctest changing into directory: build/asan
+Test project build/asan
       Start  8: model_test
       Start  6: db_test
  1/12 Test  #6: db_test ..........................   Passed   58.09 sec
@@ -63,8 +63,8 @@ Test project /home/aiface/dangnguyenducanh/swe/lsm-engine/build/asan
 
 Total Test time (real) =  85.84 sec
 == tsan
-Internal ctest changing into directory: /home/aiface/dangnguyenducanh/swe/lsm-engine/build/tsan
-Test project /home/aiface/dangnguyenducanh/swe/lsm-engine/build/tsan
+Internal ctest changing into directory: build/tsan
+Test project build/tsan
       Start  8: model_test
       Start  6: db_test
  1/12 Test  #6: db_test ..........................   Passed   69.37 sec
@@ -152,13 +152,13 @@ crash_sim: 100 seeds x 10 cycles = 1000 crash/recover cycles; 821 died mid-opera
 [==========] 1 test from 1 test suite ran. (11747 ms total)
 [  PASSED  ] 1 test.
    exit 0
-== env PYTHONNOUSERSITE=1 /home/aiface/miniconda3/envs/swecy/bin/python scripts/mutation_crash_sim.py (21:25:38, load 49.87 54.10 61.91)
+== env PYTHONNOUSERSITE=1 python scripts/mutation_crash_sim.py (21:25:38, load 49.87 54.10 61.91)
 clean build: PASS
 NO_SST_SYNC        CAUGHT  FAILED seed 1 cycle 2: state differs from model(91): missing key t0k00000033 (op 78 of thread 0) (policy 0, base 8, acked 91, recovered 91)
 NO_MANIFEST_SYNC   CAUGHT  FAILED seed 1 cycle 2: state differs from model(87): missing key t0k00000033 (op 78 of thread 0) (policy 0, base 8, acked 94, recovered 87)
 NO_ROTATE_SYNC     CAUGHT  FAILED seed 1 cycle 1: LOST acknowledged operations: recovered 0 < required 8 (policy 0, base 0, acked 13, recovered 0)
    exit 0
-== env PYTHONNOUSERSITE=1 /home/aiface/miniconda3/envs/swecy/bin/python scripts/run_crash.py calibrate (21:27:44, load 53.08 53.96 60.87)
+== env PYTHONNOUSERSITE=1 python scripts/run_crash.py calibrate (21:27:44, load 53.08 53.96 60.87)
 wal_before_write                              never     threads 4: 1818 hits in 8s
 wal_torn_write                                never     threads 1: 3450 hits in 8s
 wal_after_write_before_sync                   every     threads 4: 553 hits in 8s
@@ -177,7 +177,7 @@ compact_trivial_move_before_manifest          never     threads 1: 14 hits in 8s
 recovery_after_replay_before_manifest         never     threads 1: 1 hits in 8s
 recovery_after_flush_before_wal_delete        interval  threads 4: 1 hits in 8s
    exit 0
-== env PYTHONNOUSERSITE=1 /home/aiface/miniconda3/envs/swecy/bin/python scripts/run_crash.py run (21:30:04, load 56.37 56.33 60.87)
+== env PYTHONNOUSERSITE=1 python scripts/run_crash.py run (21:30:04, load 56.37 56.33 60.87)
 [     57s] 20 runs, 0 violations; last: failpoint wal_before_write ok=True
 [    101s] 40 runs, 0 violations; last: failpoint wal_torn_write ok=True
 [    150s] 60 runs, 0 violations; last: failpoint wal_after_write_before_sync ok=True
@@ -286,7 +286,7 @@ top-up round 22: short sites [], need flush 1 compact 0
  }
 }
    exit 0
-== env PYTHONNOUSERSITE=1 /home/aiface/miniconda3/envs/swecy/bin/python scripts/mutation_check.py (22:26:55, load 31.80 35.04 42.98)
+== env PYTHONNOUSERSITE=1 python scripts/mutation_check.py (22:26:55, load 31.80 35.04 42.98)
 KILLED  wal_crc_not_checked                                     caught by: wal_test
 KILLED  varint32_overflow_accepted                              caught by: util_test
 KILLED  batch_count_not_checked                                 caught by: wal_test

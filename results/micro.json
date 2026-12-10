@@ -2,7 +2,7 @@
   "context": {
     "date": "2026-12-11T02:02:34+07:00",
     "host_name": "ubuntu",
-    "executable": "/home/aiface/dangnguyenducanh/swe/lsm-engine/build/release/bench/lsm_micro",
+    "executable": "build/release/bench/lsm_micro",
     "num_cpus": 24,
     "mhz_per_cpu": 5100,
     "cpu_scaling_enabled": true,

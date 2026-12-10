@@ -89,8 +89,8 @@ Known state for step 2: `CompactRange` is accepted but only flushes; no L0 stall
 Commits: `80362bc` M4 (leveled compaction, trivial moves, L0 stalls, `CompactRange`, failpoint hooks), `ff90bf6` M5 (`FaultEnv`,
 crash workload, `crashtool`, `run_crash.py`, `crash_sim_test`, `FORMAT.md` edits, first `DESIGN.md`), `98b1755`
 (`SetAutoCompactions`, the deterministic L0 stop test, fix of the shadowed-version mutation), and the commit that adds
-`results/crash/` and these notes. An earlier attempt had written M4 and M5; this run found two mutations still alive
-(see Findings), fixed them, and reran every acceptance run on commit `98b1755` (all numbers below). Cores 13-14; host
+`results/crash/` and these notes. Two mutations were still alive after the first M4/M5 version
+(see Findings); I fixed them and reran every acceptance run on commit `98b1755` (all numbers below). Cores 13-14; host
 load average 45-100 from other users, recorded per run.
 
 | Check | Command | Result |
@@ -122,7 +122,7 @@ load average 45-100 from other users, recorded per run.
   shown by the power-loss simulator (5b), which has the limits listed in `docs/DESIGN.md` section 7.
 
 ### Findings (step 2)
-- **Two mutations were alive** at the start of this run: `shadowed_versions_kept_by_compaction` (the mutated line left a variable unused, so it did not
+- **Two mutations were alive** after the first M4/M5 version: `shadowed_versions_kept_by_compaction` (the mutated line left a variable unused, so it did not
   compile under `-Werror`; the mutation now disables the check with `if (false && ...)`) and `l0_stop_never_stalls` (the old stall test used timing, and
   the 1 ms slowdown rule alone kept L0 bounded). New test `CompactionTest.WriterBlocksAtL0StopUntilCompactionDrainsIt` pauses automatic compaction,
   shows the writer frozen with exactly 4 L0 files, then resumes. Both mutations are now caught by `compaction_test`.
@@ -138,8 +138,8 @@ load average 45-100 from other users, recorded per run.
 Commits: `383ef93` (mmap table reads, faster `Hash64`, benchmark driver `bench/`, LevelDB adapter, control build, `run_bench.py`,
 `plot.py`), `5fcd618` (full re-verification of steps 1-2 on the changed engine), `d227a9d` (campaign driver) and the commit that adds
 `results/` (raw runs, `summary.csv`, `paired_ratios.csv`, `control_check.json`, `micro.json`, figures, tables, profiles) and these notes.
-An earlier attempt of this step had already run the whole campaign (E1-E7, micro, probes); this run reused those raw files (the driver skips
-finished runs), added the paired-ratio output, the callgrind profiles and the rotation probe for sequence B, and wrote the notes.
+The campaign driver skips finished runs, so the raw files of the first campaign (E1-E7, micro, probes) were reused; I added the paired-ratio output,
+the callgrind profiles and the rotation probe for sequence B, and wrote the notes.
 No file under `src/`, `include/` or `tests/` changed after `383ef93`; the re-verification below ran on `337b428`, which has identical sources.
 
 ### How the numbers were produced
@@ -252,7 +252,6 @@ LevelDB with mmap off, and the plot says so.
 Commits: `901d6d5` (process wording removed from SPEC/PROGRESS/comments, DESIGN section 9 with the measured trade-offs, verification summary
 script and committed log, probe build script, fresh-clone script, `verify_all.sh`), `dd4ab97` (README), and the commit that adds
 `results/fresh_clone.json` and these notes. Cores 13-14, host load average 21-34 during this step.
-An earlier attempt of this step was cut off before anything was committed; this run found a clean tree and no running jobs, and did the work below.
 
 ### What was done
 - **README.md** in the six-section layout: introduction with the headline result, overview (features, Mermaid architecture, format summary,
