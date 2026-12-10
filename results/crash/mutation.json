@@ -2,16 +2,16 @@
  "seeds": 500,
  "cycles_per_seed": 10,
  "load": [
-  "42.77",
-  "46.07",
-  "50.37"
+  "49.87",
+  "54.10",
+  "61.91"
  ],
- "git_sha": "98b17550b0a1f8436e1f8f03277ffaa6a9681a67",
+ "git_sha": "337b4288cd1e95882b8538323b2bfeda98a102d8",
  "mutants": {
   "NO_SST_SYNC": {
    "exit": 1,
    "seconds": 0.0,
-   "first_failure": "FAILED seed 1 cycle 2: state differs from model(94): missing key t0k00000000 (op 22 of thread 0) (policy 0, base 8, acked 98, recovered 94)",
+   "first_failure": "FAILED seed 1 cycle 2: state differs from model(91): missing key t0k00000033 (op 78 of thread 0) (policy 0, base 8, acked 91, recovered 91)",
    "summary": null,
    "bug": "table/compaction output not fdatasynced before the MANIFEST names it (rule 1)",
    "caught": true
@@ -19,7 +19,7 @@
   "NO_MANIFEST_SYNC": {
    "exit": 1,
    "seconds": 0.0,
-   "first_failure": "FAILED seed 1 cycle 2: state differs from model(94): missing key t0k00000000 (op 22 of thread 0) (policy 0, base 8, acked 98, recovered 94)",
+   "first_failure": "FAILED seed 1 cycle 2: state differs from model(87): missing key t0k00000033 (op 78 of thread 0) (policy 0, base 8, acked 94, recovered 87)",
    "summary": null,
    "bug": "MANIFEST edit not fdatasynced before the WALs/inputs it obsoletes are deleted (rule 2/5)",
    "caught": true
@@ -35,8 +35,8 @@
  },
  "clean": {
   "exit": 0,
-  "seconds": 7.0,
+  "seconds": 7.3,
   "first_failure": null,
-  "summary": "crash_sim: 500 seeds x 10 cycles = 5000 crash/recover cycles; 4276 died mid-operation, 2462 lost acknowledged-but-unsynced ops (kNever/kInterval only), 61 in-flight ops landed anyway; background work before the crashes: 22830 compactions+trivial moves, 13083 flushes"
+  "summary": "crash_sim: 500 seeds x 10 cycles = 5000 crash/recover cycles; 4255 died mid-operation, 2414 lost acknowledged-but-unsynced ops (kNever/kInterval only), 58 in-flight ops landed anyway; background work before the crashes: 22227 compactions+trivial moves, 12777 flushes"
  }
 }

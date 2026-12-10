@@ -279,6 +279,8 @@ def summarize(a):
                 continue
             sp = j.get("step_params") or {}
             params = j["cfg"] + ("" if not sp else " " + " ".join(f"{k}={v}" for k, v in sp.items()))
+            if j["exp"] == "e4":  # the cache size changes between phases of one process (reopen step)
+                params += f" cache_mib={j['cache_mib']:g}"
             rows[(j["exp"], j["label"], j["workload"], params)].append(j)
     out, medians = [], {}
     for (exp, label, wl, params), js in rows.items():
