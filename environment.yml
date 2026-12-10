@@ -1,0 +1,17 @@
+name: lsm-engine
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - clangxx=23.1.7
+  - compiler-rt=23.1.7
+  - lld
+  - llvm-tools
+  - cmake=4.5.1
+  - ninja=1.13.2
+  - gtest=1.18.0
+  - benchmark=1.10.0
+  - leveldb=1.23      # benchmark comparison target only, never linked into the engine
+  - matplotlib=3.11.2
+  - numpy=2.4.6
+  - pandas=3.1.2

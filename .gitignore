@@ -1,0 +1,33 @@
+# data and outputs (TEAM_RULES)
+data/
+logs/
+build/
+build-*/
+private/
+.venv/
+node_modules/
+corpora/
+crash-*
+*.db
+*.log
+*.sst
+MANIFEST-*
+# tooling
+.cache/
+compile_commands.json
+__pycache__/
+*.pyc
+*.profraw
+*.profdata
+*.o
+*.a
+*.so
+core
+core.*
+perf.data*
+# fuzzer artifacts
+fuzz-*.log
+oom-*
+timeout-*
+leak-*
+slow-unit-*
