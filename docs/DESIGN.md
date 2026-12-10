@@ -169,3 +169,8 @@ model: reordering of writes inside a file, torn sectors, disks that lie about fs
 * One background thread for flush and compaction.
 * The MANIFEST is rewritten only at `Open`.
 * No compression, no snapshots, no reverse iteration, no column families, no transactions.
+* The old WAL is fdatasynced in the foreground when a memtable rotates (rule 3). Measured cost: fillseq runs at 1.31x
+  of its speed when only that sync is removed (`results/raw/rotprobe.jsonl`), the other workloads change by under 10 %.
+  Upgrade path: sync it from the background thread before the flush that retires it, which needs the crash campaign rerun.
+* With `mmap_reads = false` every block read zero-fills its 4 KiB buffer before `pread` (17 % of the instructions of a
+  Get in `results/profile/callgrind_final-pread.txt`). Upgrade path: allocate without initialising.
