@@ -147,7 +147,7 @@ def e4(a):
     steps = "fillrandom," + ",".join(f"reopen:cache_mib={c}," + ",".join(
         f"readrandom:dist={d}:warmup={a.reads}" for d in ("uniform", "zipf")) for c in caches)
     for rep in range(a.reps):
-        for label in rotate(["lsm", "leveldb", "leveldb-ctl-nommap"], rep):
+        for label in rotate(["lsm", "lsm-nommap", "leveldb", "leveldb-ctl-nommap"], rep):
             run_one("e4", "cache", rep, label, steps, {"n": a.small_n, "reads": a.reads, "value_size": 100}, done)
 
 
