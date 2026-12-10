@@ -4,7 +4,7 @@
 | Step | Scope | State |
 |---|---|---|
 | spec | SPEC.md, repo scaffolding | done (2026-12-10) |
-| 1 | core engine: M1, M2, M3, non-compacting half of M4 | pending |
+| 1 | core engine: M1, M2, M3, non-compacting half of M4 | done (2026-12-10) |
 | 2 | compaction + crash safety: M4 rest, M5 | pending |
 | 3 | benchmarks and tuning: M6 | pending |
 | 4 | docs, final campaign, wrap-up: M7 | pending |
@@ -35,3 +35,35 @@ Format: decision, reason. Build agents append here (date, what, why).
 
 ## Log
 - 2026-12-10: homework done (LevelDB docs, formats, db_bench defaults checked; swecy toolchain smoke-tested: clang++ 23 + gtest + benchmark + leveldb link, ASan/UBSan/TSan work; CRC32C vectors recomputed independently; fdatasync measured at about 12 ms on this host at load 41). SPEC.md, .gitignore, LICENSE, environment.yml, requirements.txt, PROGRESS.md written.
+
+## Step 1: core engine (M1, M2, M3, non-compacting half of M4)
+
+Commits: `dea119e` M1 (API, build, util, Env, WriteBatch), `d29e12b` M2 (WAL, skip-list memtable, group commit),
+`51eea28` M3 (SSTables, Bloom, caches), `d1d8164` M4 first half (VersionEdit/VersionSet, MANIFEST + CURRENT, recovery,
+flush path, model and DB tests), plus the verification scripts below. Flushes all go to L0; compaction comes in step 2.
+
+Acceptance runs (cores 13-14, host load average 30-60 from other users, recorded per run):
+| Check | Command | Result |
+|---|---|---|
+| zero warnings | build uses `-Wall -Wextra -Wpedantic -Werror` | builds on dev, asan, tsan, fuzz |
+| ctest dev | `scripts/run_tests.sh dev` | 10/10 pass, 39 s (`logs/ctest_dev.log`) |
+| ctest asan | `scripts/run_tests.sh asan` | 10/10 pass, 98 s (`logs/ctest_asan.log`) |
+| ctest tsan | `scripts/run_tests.sh tsan` | 10/10 pass, 0 ThreadSanitizer reports (`logs/ctest_tsan.log`) |
+| model_test asan | `scripts/run_model.sh asan 1000` | seeds 1..1000 x 5,000 ops, exit 0/0, 2262 s, load 38 |
+| model_test tsan | `scripts/run_model.sh tsan 100` | seeds 1..100 x 5,000 ops, exit 0/0, 433 s, load 42 |
+| fuzz, 5 targets x 60 s | `scripts/run_fuzz.sh 60` | all OK, no crash file (executions: block 6.6M, table 11.0M, log 3.4M, version_edit 8.5M, write_batch 16.0M) |
+| 200 reopen cycles | `DbTest.TwoHundredReopenCycles` (in `db_test`) | pass, L0-only trees, 21 s |
+| golden table | `TableTest.GoldenFiveEntryTable` | bytes equal `LSM_GOLDEN_HEX` and the hex dump printed in `docs/FORMAT.md` 7.1 |
+| group commit, 8 threads x 10k, kEveryWrite | `LSM_GROUP_COMMIT_FULL=1 build/dev/db_test --gtest_filter=SyncTest.GroupCommitSharesFsyncs` | 80,000 puts, 16,044 groups, 16,047 fdatasyncs (< 80,000), mean group 4.99, 298 s at load 34 (`logs/group_commit_full.log`) |
+| mutation check | `python3 scripts/mutation_check.py` | 16 of 16 deliberate bugs caught by the named tests (`logs/mutation.log`) |
+
+`scripts/model_campaign.sh` runs the two model campaigns back to back (asan 1000 seeds, tsan 100 seeds).
+
+### Findings
+- The first mutation log (11:34) showed `batch_count_not_checked` as BUILD-ERROR: that was an older version of the
+  mutation script. With the committed script the mutation compiles and `wal_test` catches it (killed). Rerun of all 16: all killed.
+- fdatasync costs about 12 ms here; at that cost a plain 8 x 10k run takes 5 minutes, so the default test uses 8 x 1k
+  (`LSM_GROUP_COMMIT_FULL=1` selects the spec's 8 x 10k). Mean group size is about 5 for 8 writers.
+- A host reboot at about 13:53 killed an earlier model campaign (empty logs); the numbers above are from the rerun.
+
+Known state for step 2: `CompactRange` is accepted but only flushes; no L0 stalls; `model_test` skips compaction ops.
