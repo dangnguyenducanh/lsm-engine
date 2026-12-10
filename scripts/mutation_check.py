@@ -58,7 +58,7 @@ MUTATIONS = [
      "if (p.type == kTypeDeletion && IsBaseLevelForKey(*c->version, out_level, p.user_key)) continue;",
      "if (p.type == kTypeDeletion) continue;", ["compaction_test", "model_test"]),
     ("shadowed_versions_kept_by_compaction", "src/db/db_compaction.cc",
-     "if (has_last && p.user_key == Slice(last_user_key)) continue;", "", ["compaction_test"]),
+     "if (has_last && p.user_key == Slice(last_user_key)) continue;", "if (false && has_last && p.user_key == Slice(last_user_key)) continue;", ["compaction_test"]),
     ("l0_compaction_does_not_pull_in_overlapping_files", "src/db/compaction.cc",
      "  if (level > 0) {\n    for (auto& f : v.files_[level])", "  if (true) {\n    for (auto& f : v.files_[level])",
      ["compaction_test", "model_test"]),

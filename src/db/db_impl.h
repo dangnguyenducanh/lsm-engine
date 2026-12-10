@@ -32,6 +32,7 @@ class DBImpl : public DB {
               const std::function<bool(Slice, Slice)>& visit) override;
   Status FlushMemTable() override;
   Status CompactRange(Slice begin, Slice end) override;
+  void SetAutoCompactions(bool enabled) override;
   void WaitForBackgroundIdle() override;
   std::string GetProperty(const std::string&) override;
   DbStats GetStats() const override { return stats_.Snapshot(); }
@@ -85,6 +86,7 @@ class DBImpl : public DB {
   std::deque<Writer*> writers_;
   Status bg_error_;
   bool bg_running_ = false;
+  bool auto_compactions_ = true;  // guarded by mu_; see DB::SetAutoCompactions
   ManualCompaction* manual_ = nullptr;  // pending CompactRange step, owned by the caller's stack
   std::mutex manual_mu_;                // one CompactRange at a time
   std::string bg_state_ = "idle";

@@ -541,6 +541,51 @@ TEST(CompactionTest, L0StallsKeepLevelZeroBounded) {
   ASSERT_TRUE(db->VerifyIntegrity().ok());
 }
 
+// The stop rule on its own, deterministically: with automatic compaction paused nothing can drain L0, so a writer
+// must block for good once L0 holds l0_stop files, and must continue as soon as compaction is allowed again.
+// (The timing test above cannot tell the stop rule from the 1 ms slowdown rule; this one can.)
+TEST(CompactionTest, WriterBlocksAtL0StopUntilCompactionDrainsIt) {
+  TempDir dir("cmp");
+  Options o = TinyOptions();
+  o.write_buffer_size = 8 << 10;
+  o.l0_compaction_trigger = 2;
+  o.l0_slowdown = 3;
+  o.l0_stop = 4;
+  auto db = OpenOrDie(o, dir.path());
+  db->SetAutoCompactions(false);
+  std::atomic<int> written{0};
+  std::atomic<bool> finished{false};
+  std::thread writer([&] {
+    for (int i = 0; i < 3000; i++) {
+      if (!db->Put(WriteOptions(), Key(i), Value(1, i, 200)).ok()) return;
+      written = i + 1;
+    }
+    finished = true;
+  });
+  // Wait until the writer's progress freezes (it is blocked), at most 8 s.
+  int last = -1;
+  int frozen_ms = 0;
+  for (int waited = 0; waited < 8000 && frozen_ms < 400; waited += 20) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    frozen_ms = (written.load() == last) ? frozen_ms + 20 : 0;
+    last = written.load();
+  }
+  const bool blocked = !finished && frozen_ms >= 400;
+  const std::string l0 = db->GetProperty("lsm.num-files-at-level0");
+  db->SetAutoCompactions(true);  // release the writer before any assertion can return early
+  writer.join();
+  EXPECT_TRUE(blocked) << "the writer was not blocked by L0 >= l0_stop (written " << last << ", L0 " << l0 << ")";
+  EXPECT_EQ(l0, "4");
+  EXPECT_TRUE(finished);
+  EXPECT_GT(db->GetStats().stall_micros, 0u);
+  db->WaitForBackgroundIdle();
+  ASSERT_TRUE(db->VerifyIntegrity().ok());
+  for (int i = 0; i < 3000; i += 97) {
+    std::string v;
+    ASSERT_TRUE(db->Get(ReadOptions(), Key(i), &v).ok());
+  }
+}
+
 // The step-1 restart test ran on L0-only trees; this one has compaction running, so the MANIFEST carries
 // delete/add edits, trivial moves and compact pointers across 200 close/reopen cycles.
 TEST(CompactionTest, TwoHundredReopenCyclesWithCompaction) {

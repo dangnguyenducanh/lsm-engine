@@ -48,6 +48,9 @@ class DB {
   // Flushes, then compacts every level overlapping user keys [begin, end] (empty = open-ended) into the next, top
   // down, and waits. Afterwards each key of the range exists once, in the bottom level, and removable tombstones are gone.
   virtual Status CompactRange(Slice begin, Slice end) = 0;
+  // false: the background thread still flushes and serves CompactRange but starts no compaction on its own. For tests and
+  // experiments that need to watch the L0 stall rules at work; the default is true.
+  virtual void SetAutoCompactions(bool enabled) = 0;
   virtual void WaitForBackgroundIdle() = 0;                 // no flush/compaction running or pending
   virtual std::string GetProperty(const std::string&) = 0;  // "lsm.stats", "lsm.num-files-at-level<N>", "lsm.sstables", "lsm.bg-state"
   virtual DbStats GetStats() const = 0;

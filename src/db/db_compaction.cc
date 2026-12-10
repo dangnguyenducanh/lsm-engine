@@ -17,6 +17,7 @@ constexpr int kMaxGrandparentOverlapFiles = 10;
 
 bool DBImpl::HasBackgroundWork() {
   if (imm_ || (manual_ && !manual_->done)) return true;
+  if (!auto_compactions_) return false;
   int level;
   return CompactionScore(opt_, *versions_->current(), &level) >= 1.0;
 }

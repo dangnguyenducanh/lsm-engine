@@ -569,6 +569,12 @@ Status DBImpl::FlushMemTable() {
   return bg_error_;
 }
 
+void DBImpl::SetAutoCompactions(bool enabled) {
+  std::lock_guard<std::mutex> g(mu_);
+  auto_compactions_ = enabled;
+  bg_work_cv_.notify_one();
+}
+
 void DBImpl::WaitForBackgroundIdle() {
   std::unique_lock<std::mutex> lk(mu_);
   while ((bg_running_ || HasBackgroundWork()) && bg_error_.ok()) bg_done_cv_.wait(lk);
