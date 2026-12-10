@@ -14,7 +14,7 @@ Status TableCache::GetReader(uint64_t file_number, uint64_t file_size, std::shar
   }
   if (stats_) Stats::Add(stats_->table_cache_misses);
   std::unique_ptr<RandomAccessFile> f;
-  Status s = env_->NewRandomAccessFile(TableFileName(dbname_, file_number), &f);
+  Status s = env_->NewRandomAccessFile(TableFileName(dbname_, file_number), mmap_reads_, &f);
   if (!s.ok()) return s;
   std::shared_ptr<TableReader> r;
   s = TableReader::Open(std::move(f), file_size, file_number, block_cache_, stats_, &r);

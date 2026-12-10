@@ -34,6 +34,9 @@ struct Options {
   int sync_interval_ms = 100;
   bool strict_recovery = true;  // fail Open on a corrupt MANIFEST (not a torn tail) or a bad record in a non-last WAL
   bool create_if_missing = true;
+  // Read table files through mmap: a block is a zero-copy view of the mapping and bypasses the block cache (page cache
+  // does the caching), as in LevelDB 1.23. false: pread into a buffer and cache the block in the block cache.
+  bool mmap_reads = true;
   bool allow_trivial_move = true;  // a file with nothing to merge with is moved down by a MANIFEST edit alone
   CompactionPick compaction_pick = CompactionPick::kRoundRobin;
   Env* env = nullptr;                                            // nullptr = Env::Default()

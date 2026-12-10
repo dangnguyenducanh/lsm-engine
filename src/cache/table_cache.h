@@ -14,8 +14,9 @@ namespace lsm {
 
 class TableCache {
  public:
-  TableCache(Env* env, std::string dbname, size_t capacity, BlockCache* block_cache, Stats* stats)
-      : env_(env), dbname_(std::move(dbname)), cache_(capacity), block_cache_(block_cache), stats_(stats) {}
+  TableCache(Env* env, std::string dbname, size_t capacity, BlockCache* block_cache, Stats* stats, bool mmap_reads = false)
+      : env_(env), dbname_(std::move(dbname)), cache_(capacity), block_cache_(block_cache), stats_(stats),
+        mmap_reads_(mmap_reads) {}
 
   Status GetReader(uint64_t file_number, uint64_t file_size, std::shared_ptr<TableReader>* out);
   std::unique_ptr<InternalIterator> NewIterator(const ReadOptions& ro, uint64_t file_number, uint64_t file_size);
@@ -29,6 +30,7 @@ class TableCache {
   LruCache<TableReader> cache_;
   BlockCache* block_cache_;
   Stats* stats_;
+  bool mmap_reads_;
 };
 
 std::string TableFileName(const std::string& dbname, uint64_t number);

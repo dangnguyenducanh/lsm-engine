@@ -4,18 +4,37 @@
 
 namespace lsm {
 
-Status Block::Create(std::string payload, std::shared_ptr<const Block>* out) {
-  if (payload.size() < 4) return Status::Corruption("block too small");
-  std::shared_ptr<Block> b(new Block());
-  b->data_ = std::move(payload);
-  b->num_restarts_ = DecodeFixed32(b->data_.data() + b->data_.size() - 4);
-  const uint64_t array_bytes = 4ull * b->num_restarts_ + 4;
-  if (b->num_restarts_ == 0 || array_bytes > b->data_.size()) return Status::Corruption("bad restart count");
-  b->restart_offset_ = static_cast<uint32_t>(b->data_.size() - array_bytes);
-  for (uint32_t i = 0; i < b->num_restarts_; i++) {
-    uint32_t off = DecodeFixed32(b->data_.data() + b->restart_offset_ + 4 * i);
-    if (off > b->restart_offset_) return Status::Corruption("restart offset past entries");
+Status Block::Init() {
+  if (len_ < 4) return Status::Corruption("block too small");
+  num_restarts_ = DecodeFixed32(base_ + len_ - 4);
+  const uint64_t array_bytes = 4ull * num_restarts_ + 4;
+  if (num_restarts_ == 0 || array_bytes > len_) return Status::Corruption("bad restart count");
+  restart_offset_ = static_cast<uint32_t>(len_ - array_bytes);
+  for (uint32_t i = 0; i < num_restarts_; i++) {
+    uint32_t off = DecodeFixed32(base_ + restart_offset_ + 4 * i);
+    if (off > restart_offset_) return Status::Corruption("restart offset past entries");
   }
+  return Status::OK();
+}
+
+Status Block::Create(std::string payload, std::shared_ptr<const Block>* out) {
+  std::shared_ptr<Block> b(new Block());
+  b->owned_ = std::move(payload);  // the Block never moves, so a pointer into a short (inline) string stays valid
+  b->base_ = b->owned_.data();
+  b->len_ = b->owned_.size();
+  Status s = b->Init();
+  if (!s.ok()) return s;
+  *out = std::move(b);
+  return Status::OK();
+}
+
+Status Block::CreateView(Slice payload, std::shared_ptr<const void> keep, std::shared_ptr<const Block>* out) {
+  std::shared_ptr<Block> b(new Block());
+  b->keep_ = std::move(keep);
+  b->base_ = payload.data();
+  b->len_ = payload.size();
+  Status s = b->Init();
+  if (!s.ok()) return s;
   *out = std::move(b);
   return Status::OK();
 }
@@ -59,7 +78,7 @@ class Block::Iter : public InternalIterator {
     value_ = Slice();
   }
   uint32_t RestartPoint(uint32_t i) const {
-    return DecodeFixed32(block_->data_.data() + block_->restart_offset_ + 4 * i);
+    return DecodeFixed32(block_->base_ + block_->restart_offset_ + 4 * i);
   }
   void SeekToRestart(uint32_t i) {
     key_.clear();
@@ -68,7 +87,7 @@ class Block::Iter : public InternalIterator {
   }
   // Decodes one entry at `p`; on success *key_end/val point inside the payload.
   bool Decode(uint32_t off, uint32_t* shared, uint32_t* non_shared, uint32_t* vlen, const char** body) const {
-    const char* base = block_->data_.data();
+    const char* base = block_->base_;
     const char* p = base + off;
     const char* limit = base + block_->restart_offset_;
     if (p >= limit) return false;
@@ -103,7 +122,7 @@ class Block::Iter : public InternalIterator {
     key_.append(body, ns);
     value_ = Slice(body + ns, vl);
     cur_ = next_;
-    next_ = static_cast<uint32_t>(body + ns + vl - block_->data_.data());
+    next_ = static_cast<uint32_t>(body + ns + vl - block_->base_);
     return true;
   }
 

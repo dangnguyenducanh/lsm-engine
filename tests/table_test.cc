@@ -53,9 +53,10 @@ uint64_t WriteTable(const std::string& path, const std::vector<Entry>& entries, 
   return size;
 }
 
-Status OpenTable(const std::string& path, uint64_t size, BlockCache* cache, Stats* stats, std::shared_ptr<TableReader>* out) {
+Status OpenTable(const std::string& path, uint64_t size, BlockCache* cache, Stats* stats, std::shared_ptr<TableReader>* out,
+                 bool mmap = false) {
   std::unique_ptr<RandomAccessFile> f;
-  Status s = Env::Default()->NewRandomAccessFile(path, &f);
+  Status s = Env::Default()->NewRandomAccessFile(path, mmap, &f);
   if (!s.ok()) return s;
   static std::atomic<uint64_t> next_number{1};  // distinct block-cache keys per opened file
   return TableReader::Open(std::move(f), size, next_number++, cache, stats, out);
@@ -243,6 +244,7 @@ TEST(TableTest, OpenRejectsEverySingleByteFlipInFooterIndexAndFilter) {
 }
 
 TEST(TableTest, FlippedDataBlockByteIsCorruptionWithVerifyChecksums) {
+  for (bool mmap : {false, true}) {
   testutil::TempDir dir("table");
   const std::string path = dir.path() + "/t.sst";
   auto entries = RandomEntries(4, 200, false);
@@ -266,15 +268,83 @@ TEST(TableTest, FlippedDataBlockByteIsCorruptionWithVerifyChecksums) {
       ASSERT_TRUE(f->Close().ok());
     }
     std::shared_ptr<TableReader> t;
-    ASSERT_TRUE(OpenTable(bp, size, nullptr, nullptr, &t).ok());  // data blocks are not read at Open
+    ASSERT_TRUE(OpenTable(bp, size, nullptr, nullptr, &t, mmap).ok());  // data blocks are not read at Open
     ReadOptions ro;
     ro.verify_checksums = true;
     auto it = t->NewIterator(ro);
     for (it->SeekToFirst(); it->Valid(); it->Next()) {
     }
-    EXPECT_TRUE(it->status().IsCorruption()) << "flip at " << pos << " went unnoticed";
+    EXPECT_TRUE(it->status().IsCorruption()) << "flip at " << pos << " went unnoticed (mmap " << mmap << ")";
     EXPECT_TRUE(t->VerifyAll().IsCorruption());
   }
+  }
+}
+
+// Reading through the mapping must be indistinguishable from reading with pread, except that mapped blocks are
+// views that never enter the block cache.
+TEST(TableTest, MappedReadsMatchCopiedReadsAndBypassTheBlockCache) {
+  testutil::TempDir dir("table");
+  const std::string path = dir.path() + "/t.sst";
+  auto entries = RandomEntries(11, 8000, true);
+  TableOptions to;
+  uint64_t size = WriteTable(path, entries, to);
+  BlockCache cache_m(1 << 20), cache_c(1 << 20);
+  Stats stats_m, stats_c;
+  std::shared_ptr<TableReader> m, c;
+  ASSERT_TRUE(OpenTable(path, size, &cache_m, &stats_m, &m, /*mmap=*/true).ok());
+  ASSERT_TRUE(OpenTable(path, size, &cache_c, &stats_c, &c, /*mmap=*/false).ok());
+  auto im = m->NewIterator(ReadOptions());
+  auto ic = c->NewIterator(ReadOptions());
+  size_t n = 0;
+  for (im->SeekToFirst(), ic->SeekToFirst(); im->Valid() && ic->Valid(); im->Next(), ic->Next(), n++) {
+    ASSERT_EQ(im->key().ToString(), ic->key().ToString());
+    ASSERT_EQ(im->value().ToString(), ic->value().ToString());
+  }
+  EXPECT_FALSE(im->Valid());
+  EXPECT_FALSE(ic->Valid());
+  EXPECT_EQ(n, entries.size());
+  Random r(3);
+  for (int q = 0; q < 5000; q++) {
+    LookupKey lk(testutil::Key(r.Uniform(8000 * 3 + 3)), kMaxSequence);
+    TableReader::GetResult rm, rc;
+    std::string vm, vc;
+    ASSERT_TRUE(m->Get(ReadOptions(), lk, &rm, &vm).ok());
+    ASSERT_TRUE(c->Get(ReadOptions(), lk, &rc, &vc).ok());
+    ASSERT_EQ(rm, rc);
+    ASSERT_EQ(vm, vc);
+  }
+  EXPECT_EQ(stats_m.block_cache_hits.load() + stats_m.block_cache_misses.load(), 0u) << "mapped blocks must not use the cache";
+  EXPECT_GT(stats_m.data_block_reads.load(), 0u);
+  EXPECT_GT(stats_c.block_cache_misses.load(), 0u);
+}
+
+// A block view keeps the mapping alive: the bytes stay readable after the reader, the table and the file object
+// are gone. If the keep-alive handle were dropped, reading them would fault (and ASan would say so).
+TEST(TableTest, MappedBlockOutlivesTheTableReader) {
+  testutil::TempDir dir("table");
+  const std::string path = dir.path() + "/t.sst";
+  auto entries = RandomEntries(12, 500, false);
+  TableOptions to;
+  uint64_t size = WriteTable(path, entries, to);
+  std::unique_ptr<InternalIterator> it;
+  {
+    std::shared_ptr<TableReader> t;
+    ASSERT_TRUE(OpenTable(path, size, nullptr, nullptr, &t, true).ok());
+    it = t->NewIterator(ReadOptions());
+    it->SeekToFirst();
+    ASSERT_TRUE(it->Valid());
+  }  // the reader's last external reference is gone; the iterator still holds the table
+  EXPECT_EQ(it->key().ToString(), entries[0].ikey());
+  std::unique_ptr<RandomAccessFile> f;
+  ASSERT_TRUE(Env::Default()->NewRandomAccessFile(path, true, &f).ok());
+  Slice view;
+  std::shared_ptr<const void> keep;
+  ASSERT_TRUE(f->ReadMapped(0, 64, &view, &keep));
+  ASSERT_EQ(view.size(), 64u);
+  const std::string before = view.ToString();
+  f.reset();  // the file object (and its own reference to the mapping) is gone, `keep` is not
+  EXPECT_EQ(view.ToString(), before);
+  keep.reset();
 }
 
 // ---- golden bytes -------------------------------------------------------------------------------

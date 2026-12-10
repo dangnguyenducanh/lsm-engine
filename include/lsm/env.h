@@ -17,6 +17,13 @@ class RandomAccessFile {
   virtual ~RandomAccessFile() = default;
   // Reads up to n bytes at offset into scratch; *result points into scratch. Short read only at EOF.
   virtual Status Read(uint64_t offset, size_t n, char* scratch, Slice* result) const = 0;
+  // Zero-copy variant for memory-mapped files: points *result at the bytes in the mapping (clamped at EOF) and sets
+  // *keep to a handle whose lifetime pins the mapping. Returns false when the file is not mapped; callers use Read.
+  virtual bool ReadMapped(uint64_t offset, size_t n, Slice* result, std::shared_ptr<const void>* keep) const {
+    (void)offset; (void)n; (void)result; (void)keep;
+    return false;
+  }
+  virtual bool IsMapped() const { return false; }
 };
 
 // Append-only file with a user-space buffer.
@@ -43,6 +50,11 @@ class Env {
   static Env* Default();  // PosixEnv, process-lifetime singleton
 
   virtual Status NewRandomAccessFile(const std::string& name, std::unique_ptr<RandomAccessFile>* out) = 0;
+  // Same, but may memory-map the file when prefer_mmap is set. Envs that cannot map just open it normally.
+  virtual Status NewRandomAccessFile(const std::string& name, bool prefer_mmap, std::unique_ptr<RandomAccessFile>* out) {
+    (void)prefer_mmap;
+    return NewRandomAccessFile(name, out);
+  }
   virtual Status NewWritableFile(const std::string& name, std::unique_ptr<WritableFile>* out) = 0;  // create/truncate
   virtual bool FileExists(const std::string& name) = 0;
   virtual Status GetChildren(const std::string& dir, std::vector<std::string>* names) = 0;  // names only

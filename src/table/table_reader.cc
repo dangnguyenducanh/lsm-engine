@@ -13,14 +13,20 @@ Status TableReader::ReadBlockPayload(const BlockHandle& h, bool verify, std::str
   Slice r;
   Status s = file_->Read(h.offset, n, buf.data(), &r);
   if (!s.ok()) return s;
-  if (r.size() != n) return Status::Corruption("truncated block");
+  s = CheckTrailer(h, r, verify);
+  if (!s.ok()) return s;
+  buf.resize(h.size);
+  *payload = std::move(buf);
+  return Status::OK();
+}
+
+Status TableReader::CheckTrailer(const BlockHandle& h, const Slice& r, bool verify) {
+  if (r.size() != static_cast<size_t>(h.size) + kBlockTrailerSize) return Status::Corruption("truncated block");
   if (r[h.size] != 0) return Status::Corruption("unknown block compression type");
   if (verify) {
     uint32_t crc = crc32c::Value(r.data(), h.size + 1);
     if (crc32c::Unmask(DecodeFixed32(r.data() + h.size + 1)) != crc) return Status::Corruption("block checksum mismatch");
   }
-  buf.resize(h.size);
-  *payload = std::move(buf);
   return Status::OK();
 }
 
@@ -46,6 +52,7 @@ Status TableReader::Open(std::unique_ptr<RandomAccessFile> file, uint64_t file_s
   t->footer_.index = {DecodeFixed64(f.data() + 16), DecodeFixed64(f.data() + 24)};
   t->footer_.num_entries = DecodeFixed64(f.data() + 32);
 
+  t->mapped_ = t->file_->IsMapped();
   std::string payload;
   s = t->ReadBlockPayload(t->footer_.index, /*verify=*/true, &payload);
   if (!s.ok()) return s;
@@ -61,6 +68,18 @@ Status TableReader::Open(std::unique_ptr<RandomAccessFile> file, uint64_t file_s
 }
 
 Status TableReader::ReadDataBlock(const BlockHandle& h, const ReadOptions& ro, std::shared_ptr<const Block>* out) const {
+  if (mapped_) {  // zero-copy: the block is a view of the mapping; the page cache is the cache
+    if (h.offset > file_size_ || h.size > file_size_ || h.offset + h.size + kBlockTrailerSize > file_size_)
+      return Status::Corruption("block handle out of file");
+    Slice r;
+    std::shared_ptr<const void> keep;
+    if (!file_->ReadMapped(h.offset, static_cast<size_t>(h.size) + kBlockTrailerSize, &r, &keep))
+      return Status::Corruption("mapping vanished");
+    Status s = CheckTrailer(h, r, ro.verify_checksums);
+    if (!s.ok()) return s;
+    if (stats_) Stats::Add(stats_->data_block_reads);
+    return Block::CreateView(Slice(r.data(), h.size), std::move(keep), out);
+  }
   if (cache_) {
     if (auto b = cache_->Lookup(file_number_, h.offset)) {
       if (stats_) Stats::Add(stats_->block_cache_hits);

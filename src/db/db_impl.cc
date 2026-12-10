@@ -148,7 +148,7 @@ Status DBImpl::OpenImpl() {
   if (!s.ok()) return s;
 
   table_cache_ = std::make_unique<TableCache>(env_, dbname_, static_cast<size_t>(std::max(opt_.max_open_files - 10, 16)),
-                                              &block_cache_, &stats_);
+                                              &block_cache_, &stats_, opt_.mmap_reads);
   versions_ = std::make_unique<VersionSet>(env_, dbname_, opt_, table_cache_.get(), &stats_);
   bool is_new = false;
   s = versions_->Recover(&is_new);

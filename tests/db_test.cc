@@ -658,6 +658,7 @@ TEST(CacheTest, BlockCacheServesRepeatedReads) {
   TempDir dir("db");
   Options o = SmallOptions();
   o.block_cache_capacity = 4 << 20;  // large enough to hold the whole table
+  o.mmap_reads = false;              // the block cache is only used when blocks are read with pread
   auto db = OpenOrDie(o, dir.path());
   for (int i = 0; i < 500; i++) ASSERT_TRUE(db->Put(WriteOptions(), Key(i), Value(1, i, 100)).ok());
   ASSERT_TRUE(db->FlushMemTable().ok());
@@ -668,6 +669,58 @@ TEST(CacheTest, BlockCacheServesRepeatedReads) {
   EXPECT_EQ(end.block_cache_misses, mid.block_cache_misses) << "second pass should be served from the cache";
   EXPECT_GT(end.block_cache_hits, mid.block_cache_hits);
   EXPECT_GT(end.table_cache_hits, 0u);
+}
+
+// Default reads go through mmap: blocks are views of the mapping, so the block cache is not involved at all.
+TEST(CacheTest, MappedReadsBypassTheBlockCache) {
+  TempDir dir("db");
+  Options o = SmallOptions();
+  ASSERT_TRUE(o.mmap_reads);
+  auto db = OpenOrDie(o, dir.path());
+  for (int i = 0; i < 500; i++) ASSERT_TRUE(db->Put(WriteOptions(), Key(i), Value(1, i, 100)).ok());
+  ASSERT_TRUE(db->FlushMemTable().ok());
+  auto before = db->GetStats();
+  for (int i = 0; i < 500; i++) EXPECT_EQ(GetOr(db.get(), Key(i)), Value(1, i, 100));
+  auto after = db->GetStats();
+  EXPECT_GT(after.data_block_reads, before.data_block_reads);
+  EXPECT_EQ(after.block_cache_hits, before.block_cache_hits);
+  EXPECT_EQ(after.block_cache_misses, before.block_cache_misses);
+}
+
+// The same operations against a mapped and a pread database give identical contents, through flushes and compactions.
+TEST(CacheTest, MappedAndPreadDatabasesAgree) {
+  TempDir d1("db"), d2("db");
+  Options o = SmallOptions();
+  o.mmap_reads = true;
+  auto a = OpenOrDie(o, d1.path());
+  o.mmap_reads = false;
+  auto b = OpenOrDie(o, d2.path());
+  Random r(77);
+  for (int i = 0; i < 6000; i++) {
+    const std::string k = Key(static_cast<int>(r.Uniform(700)));
+    if (r.OneIn(5)) {
+      ASSERT_TRUE(a->Delete(WriteOptions(), k).ok());
+      ASSERT_TRUE(b->Delete(WriteOptions(), k).ok());
+    } else {
+      const std::string v = Value(2, i, static_cast<int>(r.Uniform(200)));
+      ASSERT_TRUE(a->Put(WriteOptions(), k, v).ok());
+      ASSERT_TRUE(b->Put(WriteOptions(), k, v).ok());
+    }
+  }
+  ASSERT_TRUE(a->CompactRange(Slice(), Slice()).ok());
+  ASSERT_TRUE(b->CompactRange(Slice(), Slice()).ok());
+  EXPECT_TRUE(a->VerifyIntegrity().ok());
+  EXPECT_TRUE(b->VerifyIntegrity().ok());
+  auto ia = a->NewIterator(ReadOptions());
+  auto ib = b->NewIterator(ReadOptions());
+  size_t n = 0;
+  for (ia->SeekToFirst(), ib->SeekToFirst(); ia->Valid() && ib->Valid(); ia->Next(), ib->Next(), n++) {
+    ASSERT_EQ(ia->key().ToString(), ib->key().ToString());
+    ASSERT_EQ(ia->value().ToString(), ib->value().ToString());
+  }
+  EXPECT_FALSE(ia->Valid());
+  EXPECT_FALSE(ib->Valid());
+  EXPECT_GT(n, 100u);
 }
 
 }  // namespace

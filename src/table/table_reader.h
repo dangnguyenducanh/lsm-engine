@@ -41,6 +41,8 @@ class TableReader : public std::enable_shared_from_this<TableReader> {
   TableReader() = default;
   // Reads `size + trailer` bytes at the handle; checks the type byte always, the CRC when verify.
   Status ReadBlockPayload(const BlockHandle& h, bool verify, std::string* payload) const;
+  // Bounds check, type byte and (when verify) CRC over a block read as `size + trailer` bytes.
+  static Status CheckTrailer(const BlockHandle& h, const Slice& r, bool verify);
   Status ReadDataBlock(const BlockHandle& h, const ReadOptions& ro, std::shared_ptr<const Block>* out) const;
 
   std::unique_ptr<RandomAccessFile> file_;
@@ -48,6 +50,7 @@ class TableReader : public std::enable_shared_from_this<TableReader> {
   uint64_t file_size_ = 0;
   BlockCache* cache_ = nullptr;
   Stats* stats_ = nullptr;
+  bool mapped_ = false;  // data blocks are views of the file's mapping (no copy, no block cache)
   Footer footer_;
   std::shared_ptr<const Block> index_;
   std::string filter_;  // empty = no filter

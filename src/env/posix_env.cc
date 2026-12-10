@@ -3,6 +3,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <sys/file.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -21,11 +22,37 @@ Status PosixError(const std::string& ctx, int err) {
   return Status::IOError(ctx + ": " + std::strerror(err));
 }
 
+// A read-only mapping of a whole table file. Table files are immutable once written, so the mapping never sees
+// the file change; it is unmapped when the last reader (file object or block view) lets go.
+struct Mapping {
+  Mapping(void* b, size_t l) : base(static_cast<const char*>(b)), len(l) {}
+  ~Mapping() { ::munmap(const_cast<char*>(base), len); }
+  const char* base;
+  size_t len;
+};
+
 class PosixRandomAccessFile : public RandomAccessFile {
  public:
-  PosixRandomAccessFile(std::string name, int fd) : name_(std::move(name)), fd_(fd) {}
+  PosixRandomAccessFile(std::string name, int fd, std::shared_ptr<Mapping> map = nullptr)
+      : name_(std::move(name)), fd_(fd), map_(std::move(map)) {}
   ~PosixRandomAccessFile() override { ::close(fd_); }
+  bool IsMapped() const override { return map_ != nullptr; }
+  bool ReadMapped(uint64_t offset, size_t n, Slice* result, std::shared_ptr<const void>* keep) const override {
+    if (!map_) return false;
+    const size_t start = offset > map_->len ? map_->len : static_cast<size_t>(offset);
+    *result = Slice(map_->base + start, n < map_->len - start ? n : map_->len - start);
+    *keep = map_;
+    return true;
+  }
   Status Read(uint64_t offset, size_t n, char* scratch, Slice* result) const override {
+    if (map_) {  // no system call: copy out of the mapping
+      Slice view;
+      std::shared_ptr<const void> unused;
+      ReadMapped(offset, n, &view, &unused);
+      if (view.size() > 0) std::memcpy(scratch, view.data(), view.size());
+      *result = Slice(scratch, view.size());
+      return Status::OK();
+    }
     size_t got = 0;
     while (got < n) {  // pread may return short counts; loop until n bytes or EOF
       ssize_t r = ::pread(fd_, scratch + got, n - got, static_cast<off_t>(offset + got));
@@ -44,6 +71,7 @@ class PosixRandomAccessFile : public RandomAccessFile {
  private:
   std::string name_;
   int fd_;
+  std::shared_ptr<Mapping> map_;
 };
 
 class PosixWritableFile : public WritableFile {
@@ -141,9 +169,19 @@ class PosixFileLock : public FileLock {
 class PosixEnv : public Env {
  public:
   Status NewRandomAccessFile(const std::string& name, std::unique_ptr<RandomAccessFile>* out) override {
+    return NewRandomAccessFile(name, false, out);
+  }
+  Status NewRandomAccessFile(const std::string& name, bool prefer_mmap, std::unique_ptr<RandomAccessFile>* out) override {
     int fd = ::open(name.c_str(), O_RDONLY | O_CLOEXEC);
     if (fd < 0) return PosixError(name, errno);
-    *out = std::make_unique<PosixRandomAccessFile>(name, fd);
+    std::shared_ptr<Mapping> map;
+    struct stat st;
+    if (prefer_mmap && ::fstat(fd, &st) == 0 && st.st_size > 0) {
+      void* base = ::mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ, MAP_SHARED, fd, 0);
+      if (base != MAP_FAILED) map = std::make_shared<Mapping>(base, static_cast<size_t>(st.st_size));
+      // else: fall back to pread (e.g. address space or map-count limit)
+    }
+    *out = std::make_unique<PosixRandomAccessFile>(name, fd, std::move(map));
     return Status::OK();
   }
   Status NewWritableFile(const std::string& name, std::unique_ptr<WritableFile>* out) override {

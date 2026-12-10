@@ -91,12 +91,9 @@ class LruCache {
   };
 
   static uint64_t Mix(uint64_t a, uint64_t b) {
-    char buf[16];
-    for (int i = 0; i < 8; i++) {
-      buf[i] = static_cast<char>(a >> (8 * i));
-      buf[8 + i] = static_cast<char>(b >> (8 * i));
-    }
-    return Hash64(buf, 16);
+    // Only shard choice and bucket index depend on this (nothing is persisted), so host byte order does not matter.
+    const uint64_t words[2] = {a, b};
+    return Hash64(reinterpret_cast<const char*>(words), sizeof words);
   }
   Shard& ShardFor(uint64_t a, uint64_t b) {
     // Top 4 bits pick the shard; the map inside uses the full hash again, which is fine (cheap).

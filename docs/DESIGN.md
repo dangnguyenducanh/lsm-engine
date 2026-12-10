@@ -55,6 +55,17 @@ needed. Not done, and listed as related work: Monkey-style allocation of Bloom b
 `shared_ptr`, so an evicted block stays valid for the reader that holds it. Compaction reads bypass the block
 cache: one pass over cold data would otherwise evict everything readers want.
 
+**Reads through mmap (default) or pread.** `Options::mmap_reads` (default true) maps each table file read-only when
+it enters the table cache. A data block is then a `Block` view of the mapping: no system call, no copy, and no block
+cache, because the page cache already is the cache. Each view holds a `shared_ptr` to the mapping, so the bytes stay
+valid after the table reader is evicted or the file is unlinked by a compaction (table files are never modified, so
+the mapping cannot change under a reader). With `mmap_reads = false` a block is read with `pread` into a buffer and
+cached in the block cache. I added the mapped path after a control experiment showed where the gap to LevelDB 1.23
+came from: LevelDB maps its table files too, and LevelDB built with mmap switched off was as slow as this engine
+with `pread` (numbers in `results/` and PROGRESS.md). The cost of the default: the block cache does nothing for
+mapped tables, and a mapped file that is truncated while mapped would raise SIGBUS (nothing here truncates a table).
+The experiments that vary the cache size use `mmap_reads = false` for this engine, and LevelDB with mmap off.
+
 **No snapshot API, forward-only iterators.** An iterator pins an immutable `Version` (a `shared_ptr` to the file
 set) and the memtables. That is enough to give it a stable view and, because a `Version` owns its files, the files
 it needs cannot be deleted under it. In exchange compaction never has to ask "is some snapshot still reading this

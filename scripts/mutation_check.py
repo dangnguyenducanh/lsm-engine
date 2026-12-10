@@ -74,6 +74,12 @@ MUTATIONS = [
      ["compaction_test", "model_test", "db_test"]),
     ("missing_current_always_corruption", "src/db/version_set.cc",
      "if (size > 0) return Status::Corruption", "if (true) return Status::Corruption", ["db_test"]),
+    # ---- step 3: mmap reads ----
+    ("mapped_block_checks_skipped", "src/table/table_reader.cc",
+     "    Status s = CheckTrailer(h, r, ro.verify_checksums);\n    if (!s.ok()) return s;\n    if (stats_) Stats::Add(stats_->data_block_reads);",
+     "    Status s = Status::OK();\n    if (stats_) Stats::Add(stats_->data_block_reads);", ["table_test"]),
+    ("mapped_view_not_pinned_by_keepalive", "src/env/posix_env.cc",
+     "    *keep = map_;\n", "    (void)keep;\n", ["table_test"]),
 ]
 
 
