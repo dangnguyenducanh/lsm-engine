@@ -5,7 +5,7 @@
 |---|---|---|
 | spec | SPEC.md, repo scaffolding | done (2026-12-10) |
 | 1 | core engine: M1, M2, M3, non-compacting half of M4 | done (2026-12-10) |
-| 2 | compaction + crash safety: M4 rest, M5 | pending |
+| 2 | compaction + crash safety: M4 rest, M5 | done (2026-12-10) |
 | 3 | benchmarks and tuning: M6 | pending |
 | 4 | docs, final campaign, wrap-up: M7 | pending |
 
@@ -32,6 +32,9 @@ Format: decision, reason. Build agents append here (date, what, why).
 16. **Known ceilings kept on purpose**: one DB mutex (reads copy three `shared_ptr`s under it), MANIFEST rewritten only at open, single background thread. Listed in DESIGN.md as upgrade paths.
 17. **Dependency manifest**: `environment.yml` (conda, versions as installed in the shared env swecy) and `requirements.txt` (plot scripts). No Docker, no GPU, no LLM.
 18. **Option `strict_recovery`** (default true) instead of a LevelDB-style `paranoid_checks`: names what it does (fail `Open` on a corrupt MANIFEST or non-last WAL).
+19. **`DB::SetAutoCompactions(bool)`** (step 2). The stall test using timing could not tell the L0 stop rule from the 1 ms slowdown rule (mutation `l0_stop_never_stalls` survived). With automatic compaction paused nothing drains L0, so a writer must block for good at `l0_stop` and continue when compaction is allowed again: deterministic. Reason: one small public method (RocksDB has the same idea) beats a test-only hook; the benchmark step can use it too.
+20. **Crash campaign top-up** (step 2). `run_crash.py` adds timed runs until 60 kills landed in a flush and 60 in a compaction; it aims the extra runs at the (policy, threads) pair that hit flushes most often. So the final timed mix is not the 150/100/50 of the base plan (see counts below). Reason: a flush is short, so kills landing inside one are rare (63 of 600 timed kills); honest counts are reported instead of forcing the mix.
+21. **`model_test` and `crash_sim_test` run on the in-memory `FaultEnv`**, not the disk. Reason: 1,000 seeds with compaction took 2,262 s on disk (step 1, no compaction ops) and 380 s now; the real-disk paths are covered by `db_test`, `compaction_test` and the kill -9 campaign.
 
 ## Log
 - 2026-12-10: homework done (LevelDB docs, formats, db_bench defaults checked; swecy toolchain smoke-tested: clang++ 23 + gtest + benchmark + leveldb link, ASan/UBSan/TSan work; CRC32C vectors recomputed independently; fdatasync measured at about 12 ms on this host at load 41). SPEC.md, .gitignore, LICENSE, environment.yml, requirements.txt, PROGRESS.md written.
@@ -67,3 +70,52 @@ Acceptance runs (cores 13-14, host load average 30-60 from other users, recorded
 - A host reboot at about 13:53 killed an earlier model campaign (empty logs); the numbers above are from the rerun.
 
 Known state for step 2: `CompactRange` is accepted but only flushes; no L0 stalls; `model_test` skips compaction ops.
+
+## Step 2: compaction and crash safety (rest of M4, M5)
+
+Commits: `80362bc` M4 (leveled compaction, trivial moves, L0 stalls, `CompactRange`, failpoint hooks), `ff90bf6` M5 (`FaultEnv`,
+crash workload, `crashtool`, `run_crash.py`, `crash_sim_test`, `FORMAT.md` edits, first `DESIGN.md`), `98b1755`
+(`SetAutoCompactions`, the deterministic L0 stop test, fix of the shadowed-version mutation), and the commit that adds
+`results/crash/` and these notes. An earlier attempt had written M4 and M5; this run found two mutations still alive
+(see Findings), fixed them, and reran every acceptance run on commit `98b1755` (all numbers below). Cores 13-14; host
+load average 45-100 from other users, recorded per run.
+
+| Check | Command | Result |
+|---|---|---|
+| zero warnings | build with `-Wall -Wextra -Wpedantic -Werror` | dev, release, crash, asan, tsan all build |
+| ctest dev / asan / tsan | `scripts/run_tests.sh dev asan tsan` | 12/12 pass on each (59 s, 78 s, 103 s); 0 ThreadSanitizer reports (`logs/step2_checks.log`) |
+| model_test asan, compaction ops on | `scripts/run_model.sh asan 1000` | seeds 1..1000 x 5,000 ops, exit 0/0, 380 s, load 45 |
+| model_test tsan | `scripts/run_model.sh tsan 100` | seeds 1..100 x 5,000 ops, exit 0/0, 97 s, load 46 |
+| 5b power loss, asan | `LSM_CRASH_SEEDS=500 LSM_CRASH_CYCLES=10 build/asan/crash_sim_test` | 5,000 crash/recover cycles, 0 violations; 4,208 died mid-operation, 2,333 lost acknowledged-but-unsynced ops (kNever/kInterval only), 25,404 compactions+trivial moves and 13,632 flushes ran before the crashes |
+| 5b power loss, tsan | same with 100 seeds on `build/tsan` | 1,000 cycles, 0 violations, 0 races |
+| 5b mutation checks | `python3 scripts/mutation_crash_sim.py` -> `results/crash/mutation.json` | clean build passes 5,000 cycles; removing the SST fdatasync, the MANIFEST fdatasync or the old-WAL sync at rotation each fails at seed 1 (cycle 1-2) |
+| 5a kill -9 campaign | `python3 scripts/run_crash.py calibrate && python3 scripts/run_crash.py run` -> `results/crash/summary.json` | see below: 944 counted kill -9 runs, 0 violations, commit `98b1755`, 3,321 s |
+| lib mutation check | `python3 scripts/mutation_check.py` -> `logs/mutation_step2.log` | 24 of 24 deliberate bugs caught by the named tests (16 from step 1, 8 for compaction, stalls and MANIFEST edits) |
+
+### 5a: real kill -9 campaign (`results/crash/summary.json`, per-run lines in `results/crash/runs.jsonl`)
+- Total **944 kill -9 runs, 0 violations**: 600 timed + 344 counted failpoint runs, on the engine at commit `98b1755`
+  (`engine_sources_dirty: false`), cores 13-14, two lanes, load average 97 at the start and 61 at the end (mean 58).
+  Every run was verified after the kill: acknowledged writes present, state equal to the exact model of the recovered
+  counter, `VerifyIntegrity`, no orphan/missing file, and the DB accepts new writes. Chains of up to 20 runs reuse one directory.
+- Timed runs (release build, no failpoints; SIGKILL after uniform random 30-3,000 ms): 600 = by policy `kEveryWrite` 310, `kNever` 120,
+  `kInterval` 170; by threads 1 thread 200, 4 threads 400. The base plan (300: 150/100/50) was extended by the top-up rule (decision 20).
+  `bg-state` of the last acknowledgement: compaction 372, flush 63, idle 165 (the spec asked for >= 60 kills during a flush and >= 60 during
+  a compaction: both met).
+- Failpoint runs (crash build, `LSM_FP=site:n`; a run counts only if the child died of SIGKILL and printed its `FAILPOINT` line): all 17 sites
+  have >= 20 counted runs: 20 each, except `compact_trivial_move_before_manifest` 24 (two extra attempts did not reach the site within the 90 s
+  limit, were verified OK and are not counted). Policy per site: `kNever` for 12 sites, `kEveryWrite` for `wal_after_write_before_sync`, `kInterval` for `flush_mid_sst`,
+  `manifest_written_before_sync`, `flush_manifest_done_before_wal_delete` and `recovery_after_flush_before_wal_delete` (`failpoint_policy_by_site` in `summary.json`). The two recovery sites are double crashes (a timed kill first, then a kill inside `Open`).
+- `kill -9` does not lose page-cache data, so this campaign shows process-crash safety and ordering at every failpoint; what an `fsync` buys is
+  shown by the power-loss simulator (5b), which has the limits listed in `docs/DESIGN.md` section 7.
+
+### Findings (step 2)
+- **Two mutations were alive** at the start of this run: `shadowed_versions_kept_by_compaction` (the mutated line left a variable unused, so it did not
+  compile under `-Werror`; the mutation now disables the check with `if (false && ...)`) and `l0_stop_never_stalls` (the old stall test used timing, and
+  the 1 ms slowdown rule alone kept L0 bounded). New test `CompactionTest.WriterBlocksAtL0StopUntilCompactionDrainsIt` pauses automatic compaction,
+  shows the writer frozen with exactly 4 L0 files, then resumes. Both mutations are now caught by `compaction_test`.
+- The failure line printed by a power-loss mutant is not identical from run to run (the background thread's timing differs), so a mutant is judged by
+  "the 500-seed suite fails", not by the exact message. The clean build passed 5,000 cycles in all three runs of this step.
+- `model_test` on `FaultEnv` is about six times faster than the step-1 disk version, so the 1,000-seed asan run now includes compaction ops, partial
+  `CompactRange` and crash-style reopen in 380 s.
+- Real kills landing inside a flush are rare (63 of 600 timed kills, 10 %), because a flush is short; trivial moves are rare too (2 of 346 failpoint
+  attempts did not reach their site in 90 s). The failpoint runs cover these boundaries exactly instead.

@@ -1,0 +1,74 @@
+{
+ "git_sha": "98b17550b0a1f8436e1f8f03277ffaa6a9681a67",
+ "engine_sources_dirty": false,
+ "finished_at": "2026-12-10 19:34:23",
+ "wall_seconds": 3321,
+ "cores": "13,14",
+ "smoke": false,
+ "kill9_runs_total": 944,
+ "kill9_runs_verified": 946,
+ "timed_runs": 600,
+ "timed_by_policy": {
+  "every": 310,
+  "never": 120,
+  "interval": 170
+ },
+ "timed_by_threads": {
+  "1": 200,
+  "4": 400
+ },
+ "bg_state_of_last_ack": {
+  "idle": 165,
+  "flush": 63,
+  "compact": 372
+ },
+ "kills_with_flush_in_progress": 63,
+ "kills_with_compaction_in_progress": 372,
+ "failpoint_runs_total": 346,
+ "failpoint_runs_counted": 344,
+ "failpoint_counted_by_site": {
+  "wal_before_write": 20,
+  "wal_torn_write": 20,
+  "wal_after_write_before_sync": 20,
+  "wal_rotate_new_log_created": 20,
+  "memtable_after_wal_before_insert": 20,
+  "flush_mid_sst": 20,
+  "flush_sst_synced_before_manifest": 20,
+  "manifest_torn_write": 20,
+  "manifest_written_before_sync": 20,
+  "current_tmp_written_before_rename": 20,
+  "flush_manifest_done_before_wal_delete": 20,
+  "compact_mid_output": 20,
+  "compact_outputs_synced_before_manifest": 20,
+  "compact_manifest_done_before_input_delete": 20,
+  "compact_trivial_move_before_manifest": 24,
+  "recovery_after_replay_before_manifest": 20,
+  "recovery_after_flush_before_wal_delete": 20
+ },
+ "failpoint_policy_by_site": {
+  "wal_before_write": "never",
+  "wal_torn_write": "never",
+  "wal_after_write_before_sync": "every",
+  "wal_rotate_new_log_created": "never",
+  "memtable_after_wal_before_insert": "never",
+  "flush_mid_sst": "interval",
+  "flush_sst_synced_before_manifest": "never",
+  "manifest_torn_write": "never",
+  "manifest_written_before_sync": "interval",
+  "current_tmp_written_before_rename": "never",
+  "flush_manifest_done_before_wal_delete": "interval",
+  "compact_mid_output": "never",
+  "compact_outputs_synced_before_manifest": "never",
+  "compact_manifest_done_before_input_delete": "never",
+  "compact_trivial_move_before_manifest": "never",
+  "recovery_after_replay_before_manifest": "never",
+  "recovery_after_flush_before_wal_delete": "interval"
+ },
+ "violations": 0,
+ "violation_details": [],
+ "load_avg_first_last": [
+  97.22265625,
+  61.4873046875
+ ],
+ "pass": true
+}

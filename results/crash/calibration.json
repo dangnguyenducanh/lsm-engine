@@ -1,0 +1,42 @@
+{
+ "seconds": 8,
+ "hits": {
+  "wal_before_write": 2989,
+  "wal_torn_write": 2643,
+  "wal_after_write_before_sync": 544,
+  "wal_rotate_new_log_created": 64,
+  "memtable_after_wal_before_insert": 2012,
+  "flush_mid_sst": 6982,
+  "flush_sst_synced_before_manifest": 56,
+  "manifest_torn_write": 119,
+  "manifest_written_before_sync": 104,
+  "current_tmp_written_before_rename": 1,
+  "flush_manifest_done_before_wal_delete": 47,
+  "compact_mid_output": 5813,
+  "compact_outputs_synced_before_manifest": 29,
+  "compact_manifest_done_before_input_delete": 26,
+  "compact_trivial_move_before_manifest": 15,
+  "recovery_after_replay_before_manifest": 1,
+  "recovery_after_flush_before_wal_delete": 1
+ },
+ "kmax": {
+  "wal_before_write": 1793,
+  "wal_torn_write": 1585,
+  "wal_after_write_before_sync": 326,
+  "wal_rotate_new_log_created": 38,
+  "memtable_after_wal_before_insert": 1207,
+  "flush_mid_sst": 4189,
+  "flush_sst_synced_before_manifest": 33,
+  "manifest_torn_write": 71,
+  "manifest_written_before_sync": 62,
+  "current_tmp_written_before_rename": 1,
+  "flush_manifest_done_before_wal_delete": 28,
+  "compact_mid_output": 3487,
+  "compact_outputs_synced_before_manifest": 17,
+  "compact_manifest_done_before_input_delete": 15,
+  "compact_trivial_move_before_manifest": 9,
+  "recovery_after_replay_before_manifest": 1,
+  "recovery_after_flush_before_wal_delete": 1
+ },
+ "load": 97.22265625
+}
