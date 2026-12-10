@@ -7,9 +7,9 @@
 | 1 | core engine: M1, M2, M3, non-compacting half of M4 | done (2026-12-10) |
 | 2 | compaction + crash safety: M4 rest, M5 | done (2026-12-10) |
 | 3 | benchmarks and tuning: M6 | done (2026-12-11) |
-| 4 | docs, final campaign, wrap-up: M7 | pending |
+| 4 | docs, final campaign, wrap-up: M7 | done (2026-12-11) |
 
-Running jobs: none. Containers: none (no Docker needed). Cores: 13-14.
+Running jobs: none. Containers: none (no Docker needed). Cores: 13-14. `data/` and `build/` removed at the end of step 4.
 
 ## Decisions
 Format: decision, reason. Appended as I went (date, what, why).
@@ -41,6 +41,13 @@ Format: decision, reason. Appended as I went (date, what, why).
 24. **Paired per-rep ratios** (`results/paired_ratios.csv`) are reported next to ratios of medians, since the interleaved runs of one rep saw almost the same load.
 25. **No further src/ optimisation** (rotation sync, pread zero-fill): neither fillrandom nor readrandom is below 0.5x, and each src change would cost another full re-verification.
 26. **E4 includes the pread configuration** of this engine and of the control, because the default mmap path bypasses the block cache.
+
+27. **No new crash campaign in step 4.** The kill -9 campaign (1,104 runs), the power-loss runs and the mutation checks ran on `337b428`, and `git diff 337b428 HEAD -- src include bench` is empty. A rerun would test the same bytes. To make the numbers traceable from `results/` I committed the log of that run (`results/verification/verify_all.txt`) and `scripts/collect_verification.py`, which parses it into `results/verification.json`.
+28. **Paired ratios lead in the README, medians second.** The medians of E1 (1.04x, 1.21x on fillrandom) look better than the paired medians (0.99); the paired ratio compares two runs that saw the same load, so I put it first and say so.
+29. **The two probe binaries have a build script** (`scripts/build_probes.sh`): the pre-optimisation engine is the current tree with the `src/` and `include/` part of `383ef93` reversed. Check: callgrind on the rebuilt binary gives 3.204 G instructions against 3.201 G for the original probe (0.1 %), `results/profile/callgrind_basecheck.txt`.
+30. **Core pinning is overridable** (`LSM_CORES`, `LSM_BENCH_CORES`, `--cores`), because a reader's machine may not have cores 13 and 14. Defaults stay 13,14.
+31. **Fresh-clone acceptance test is a script** (`scripts/fresh_clone_test.sh`, result `results/fresh_clone.json`), so the "builds and tests in under 10 minutes" claim has a file behind it. It runs the dev preset with 100 model seeds and 500 power-loss cycles.
+32. **Process wording removed from tracked files** (SPEC, PROGRESS, comments, `.gitignore` header); the SPEC keeps the plan as written otherwise. `scripts/step2_checks.sh` is deleted (subsumed by `scripts/verify_all.sh`, formerly `step3_checks.sh`).
 
 ## Log
 - 2026-12-10: homework done (LevelDB docs, formats, db_bench defaults checked; swecy toolchain smoke-tested: clang++ 23 + gtest + benchmark + leveldb link, ASan/UBSan/TSan work; CRC32C vectors recomputed independently; fdatasync measured at about 12 ms on this host at load 41). SPEC.md, .gitignore, LICENSE, environment.yml, requirements.txt, PROGRESS.md written.
@@ -153,8 +160,8 @@ fillrandom of this engine: 49k ops/s at load 59, 190k ops/s at load 23), so only
 | control LevelDB within 10 % of conda LevelDB | **no**: the clang -O2 source build is 0.86x of the conda (GCC 15) build on both fillrandom and readrandom (`results/control_check.json`). So the control is the primary comparison for fillrandom and readrandom (same compiler and flags as this engine), the conda numbers are shown next to it |
 | every number in `summary.csv` comes from `run_bench.py` and `results/raw/*.jsonl` | yes, 200 rows (`run_bench.py summarize`) |
 | micro-benchmarks | `results/micro.json` (Google Benchmark, 5 reps): CRC32C hardware 12.2 GB/s (software 2.8 GB/s), memtable insert 363 ns, Bloom probe 15 ns, block seek 113 ns (32 entries) to 170 ns (1,024 entries) |
-| unit/model/crash re-verification on the final sources (`scripts/step3_checks.sh`, `logs/step3_checks.log`, commit `337b428`) | ctest 12/12 on dev, asan, tsan; model_test asan 1,000 seeds and tsan 100 seeds exit 0/0; fuzz 5 targets x 60 s clean; 5,000 + 1,000 simulated power-loss cycles, 0 violations; 3 FaultEnv mutations caught; **1,104 kill -9 runs (760 timed, 344 counted failpoint, all 17 sites >= 20), 0 violations** (`results/crash/summary.json`); 26 of 26 library mutations caught |
-| no `src/` change after the re-verification | `git diff 383ef93 HEAD -- src include tests bench CMakeLists.txt` is empty |
+| unit/model/crash re-verification on the final sources (`scripts/verify_all.sh`, run as `step3_checks.sh` at the time, log committed as `results/verification/verify_all.txt`, commit `337b428`) | ctest 12/12 on dev, asan, tsan; model_test asan 1,000 seeds and tsan 100 seeds exit 0/0; fuzz 5 targets x 60 s clean; 5,000 + 1,000 simulated power-loss cycles, 0 violations; 3 FaultEnv mutations caught; **1,104 kill -9 runs (760 timed, 344 counted failpoint, all 17 sites >= 20), 0 violations** (`results/crash/summary.json`); 26 of 26 library mutations caught |
+| no `src/` change after the re-verification | `git diff 337b428 HEAD -- src include bench` is empty; `tests/`, `testutil/` and `CMakeLists.txt` differ only in four comments and one option description (step 4 removed the word "step" from them) |
 
 ### E1: headline comparison (N = 5M, 100 B values, R = 1M, 9 interleaved reps, `sync = false`, compression off, warm page cache)
 Median ops/s over 9 reps (min-max in `results/tables/e1.md`); "paired" = median over the 9 reps of lsm/LevelDB inside one rep (`results/paired_ratios.csv`).
@@ -239,3 +246,35 @@ LevelDB with mmap off, and the plot says so.
 - `stall_micros` (this engine, writers blocked on L0 stop/slowdown or a full immutable memtable) is 0.2-1.4 s of a 1.5-6 s deleterandom and 2-8 s of a 10-30 s fillseq; the LevelDB adapter has no
   equivalent counter, so the stall share could not be compared.
 - LevelDB's settle phase (polling stats until unchanged for 3 s) is 3-16 s per run versus 0.02-17 s for this engine; settle is excluded from throughput and included in write amplification, as the protocol says.
+
+## Step 4: documentation, final checks, wrap-up (M7)
+
+Commits: `901d6d5` (process wording removed from SPEC/PROGRESS/comments, DESIGN section 9 with the measured trade-offs, verification summary
+script and committed log, probe build script, fresh-clone script, `verify_all.sh`), `dd4ab97` (README), and the commit that adds
+`results/fresh_clone.json` and these notes. Cores 13-14, host load average 21-34 during this step.
+An earlier attempt of this step was cut off before anything was committed; this run found a clean tree and no running jobs, and did the work below.
+
+### What was done
+- **README.md** in the six-section layout: introduction with the headline result, overview (features, Mermaid architecture, format summary,
+  method), E1 table with paired ratios, the key plot, the rotation-sync probe, the optimisations with callgrind numbers, E2-E7, micro, crash
+  safety table, "What didn't work", tech stack, getting started, contributing, conclusion with limits. Every number is taken from a file under
+  `results/` (the E1/E2-E7 tables from `results/summary.csv`, `paired_ratios.csv`, `tables/*.md`, `micro.json`, `profile/*.txt`; crash numbers from
+  `results/crash/*.json` and `results/verification.json`) and the command is named next to it. The only numbers computed in the README text are the
+  Bloom false-positive formula values (the same formula `scripts/plot.py` draws) and the 700 writes/s median and burst maxima of E7, which come from
+  the per-second series in `results/raw/e7.jsonl` (median of seconds 300 and later).
+- **docs/DESIGN.md**: header updated, section 9 added (each design choice next to its measurement), MANIFEST size from E7 (0.96 MB) filled in.
+  **docs/FORMAT.md** needed no change (golden table and hex dumps unchanged since step 1).
+- **Verification evidence in results/**: `scripts/collect_verification.py` parses the verification log of commit `337b428` (`results/verification/verify_all.txt`)
+  into `results/verification.json`: ctest 12/12 on dev, asan, tsan; model_test asan 1,000 seeds (548 s) and tsan 100 seeds (119 s); five fuzz targets 60 s each
+  (2.2M-13.8M executions); power loss 5,000 cycles asan and 1,000 tsan, 0 violations; 3/3 missing-sync mutations caught; 26/26 library mutations caught.
+- **Fresh-clone test** (`scripts/fresh_clone_test.sh` -> `results/fresh_clone.json`, on `dd4ab97`): clone, build `dev` (32 s), `run_tests.sh` with 100 model
+  seeds and 500 power-loss cycles (31 s), 12/12 pass, 63 s in total (limit 600 s), load 21-33.
+- **Probe binaries** are rebuilt by `scripts/build_probes.sh` (decision 29); verified by callgrind (3.204 G against 3.201 G instructions) and by a clean rebuild of the
+  `NO_ROTATE_SYNC` probe (34 compile commands carry the knob).
+- **Scrubbing**: no "agent", "owner", "brief", "CV", placeholder or process wording left in tracked files (`git grep` check in the commit that adds this section).
+
+### Findings
+- The E7 plot's panel (b) is a 15 s moving average, so the "17k-34k writes/s" band that the plot shows is the average of ~720 writes/s seconds and bursts; the raw per-second
+  series (median 704-737 writes/s after 300 s, busiest second 132k-252k) is what README and DESIGN quote.
+- `readseq`, `deleterandom` and the 4,000-byte fillrandom are still untraced; they are listed in README "What didn't work" and "Limits".
+- No source file changed in this step, so no re-verification was needed (`git diff 337b428 HEAD -- src include bench` is empty).

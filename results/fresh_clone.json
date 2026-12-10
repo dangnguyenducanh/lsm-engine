@@ -1,0 +1,17 @@
+{
+ "git_sha": "dd4ab979e7c738dee55e2fe55a9525694f47fb03",
+ "preset": "dev",
+ "cores": "13,14",
+ "model_seeds": 100,
+ "power_loss_cycles": 500,
+ "build_exit": 0,
+ "test_exit": 0,
+ "build_seconds": 32,
+ "test_seconds": 31,
+ "total_seconds": 63,
+ "limit_seconds": 600,
+ "ctest_summary": "100% tests passed, 0 tests failed out of 12",
+ "loadavg_before": "21.50 26.17 29.85",
+ "loadavg_after": "32.76 28.72 30.49",
+ "ok": true
+}
