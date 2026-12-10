@@ -2,14 +2,17 @@
 // after every operation. Seeds are deterministic; a failure prints the seed and the first diverging op.
 //   LSM_MODEL_SEEDS=N   seeds to run (default 25)      LSM_MODEL_FIRST=S  first seed (default 1)
 //   LSM_MODEL_OPS=N     ops per seed (default 5000)
-// Compaction ops are skipped in step 1 (CompactRange only flushes). Crash-style reopen arrives with FaultEnv (step 2).
+// The engine runs on FaultEnv (in memory: no fsync cost, and it can simulate a crash). Ops include flushes,
+// full and partial CompactRange, clean reopen and, under sync_policy kEveryWrite, crash-style reopen: the DB
+// object is dropped while its background thread may be mid-compaction and unsynced directory operations are
+// lost, and every acknowledged write must still be there.
 #include <gtest/gtest.h>
 
 #include <cstdlib>
 
 #include "lsm/db.h"
 #include "testutil/model.h"
-#include "testutil/nosync_env.h"
+#include "testutil/fault_env.h"
 #include "testutil/test_util.h"
 #include "util/random.h"
 
@@ -60,6 +63,11 @@ Options ModelOptions(Random& r) {
   o.target_file_size = 8 << 10;
   o.level1_max_bytes = 32 << 10;
   o.block_cache_capacity = r.OneIn(2) ? (16 << 10) : (1 << 20);
+  const SyncPolicy policies[] = {SyncPolicy::kEveryWrite, SyncPolicy::kNever, SyncPolicy::kInterval};
+  o.sync_policy = policies[r.Uniform(3)];
+  o.sync_interval_ms = 5;
+  o.allow_trivial_move = !r.OneIn(4);
+  o.compaction_pick = r.OneIn(3) ? CompactionPick::kMinOverlap : CompactionPick::kRoundRobin;
   return o;
 }
 
@@ -67,16 +75,18 @@ Options ModelOptions(Random& r) {
 bool RunSeed(uint64_t seed, uint64_t nops, Failure* f) {
   Random r(seed * 7919 + 13);
   Options opt = ModelOptions(r);
-  testutil::NoSyncEnv env;  // logic test: skip the ~15 ms fsyncs (durability is tested elsewhere)
+  testutil::FaultEnv env;  // in memory: no fsync cost, and crash-style reopen is possible
   opt.env = &env;
-  testutil::TempDir dir("model");
+  Random crash_rng(seed ^ 0xC0FFEE);
+  const std::string dbdir = "/fault/model";
+  env.CreateDir(dbdir);
   std::unique_ptr<DB> db;
   Model m;
   auto fail = [&](uint64_t op, const std::string& what) {
     *f = {seed, op, what};
     return false;
   };
-  Status s = DB::Open(opt, dir.path(), &db);
+  Status s = DB::Open(opt, dbdir, &db);
   if (!s.ok()) return fail(0, "open: " + s.ToString());
 
   auto check_full = [&](uint64_t op, const char* why) -> bool {
@@ -161,13 +171,25 @@ bool RunSeed(uint64_t seed, uint64_t nops, Failure* f) {
     } else if (dice < 94) {
       s = db->FlushMemTable();
       if (!s.ok()) return fail(op, "Flush: " + s.ToString());
-    } else if (dice < 95) {
-      s = db->CompactRange("", "");
+    } else if (dice < 96) {
+      std::string a = KeyFor(r), b = KeyFor(r);
+      if (b < a) std::swap(a, b);
+      if (r.OneIn(3)) a = "";
+      if (r.OneIn(3)) b = "";
+      s = db->CompactRange(a, b);
       if (!s.ok()) return fail(op, "CompactRange: " + s.ToString());
-    } else if (dice < 97) {
-      // clean close + reopen with the same options
-      db.reset();
-      s = DB::Open(opt, dir.path(), &db);
+    } else if (dice < 98) {
+      if (opt.sync_policy == SyncPolicy::kEveryWrite && r.OneIn(2)) {
+        // Crash: optionally let background work finish first; otherwise it may be in the middle of a flush or
+        // compaction when the "power" goes. All writes were fdatasynced, so the model must survive exactly.
+        if (r.OneIn(2)) db->WaitForBackgroundIdle();
+        env.FreezeNow();
+        db.reset();
+        env.Crash(&crash_rng);
+      } else {
+        db.reset();  // clean close
+      }
+      s = DB::Open(opt, dbdir, &db);
       if (!s.ok()) return fail(op, "reopen: " + s.ToString());
       if (!check_full(op, "after reopen")) return false;
     } else {

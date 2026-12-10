@@ -18,7 +18,8 @@ decodes the same bytes and verifies every checksum, the key order and the Bloom 
 ## 1. Directory layout
 
 ```
-CURRENT            text: the name of the live MANIFEST, newline-terminated
+CURRENT            text: the name of the live MANIFEST, newline-terminated (absent only in a database
+                   that has never finished its first Open)
 MANIFEST-NNNNNN    log of version edits (framing of section 4)
 NNNNNN.log         write-ahead log
 NNNNNN.sst         sorted string table
@@ -83,7 +84,9 @@ The CRC covers the length field, so a damaged length cannot pass for a shorter r
 short), has `len == 0`, has `len > 128 MiB`, or fails its CRC **ends the log**; everything after it is
 ignored. The reader reports how many bytes it dropped and whether that looks like a *torn tail*
 (the bad record runs to the end of the file, or only zeros follow) or mid-log corruption (good-looking
-bytes follow the bad record). Cost of this simpler framing: after one corrupt record the rest of that
+bytes follow the bad record). A length field that claims to run past the end of the file always counts as a
+torn tail, whatever its value: garbage that never landed looks exactly like that, and only the last record
+of a WAL or MANIFEST can be unsynced. Cost of this simpler framing: after one corrupt record the rest of that
 file is lost (LevelDB's block format can resynchronise). A WAL only needs "longest valid prefix".
 
 **WAL payload** = one `WriteBatch`:
@@ -109,6 +112,9 @@ edit := (varint32 tag | fields)*
   6 compact_pointer   varint32 level | lenprefixed(internal_key)
 ```
 
+A flush edit adds one L0 file and raises `log_number`. A compaction edit deletes its inputs (levels L and
+L+1), adds its outputs at L+1 and sets the `compact_pointer` of level L (L >= 1). A *trivial move* is the
+same file number deleted at level L and added at level L+1 in one edit, with no new file on disk (example 7.4).
 Unknown tags, levels >= 7 and internal keys shorter than 8 bytes are `Corruption`. The first record
 of every MANIFEST is a **snapshot**: one edit holding all three counters and every live file.
 Later records are deltas. The MANIFEST is rewritten from scratch at every `Open`.
@@ -183,6 +189,12 @@ may only be *named* by something that is already durable:
 4. `CURRENT` only ever points to a fully written, fdatasync'ed MANIFEST.
 5. Files not named by the live MANIFEST (`.sst` orphans, old MANIFESTs, WALs below `log_number`,
    `.tmp`) are deleted at `Open`; file numbers resume above every number found on disk.
+6. Compaction outputs are fdatasync'ed and the directory synced before the MANIFEST edit that adds them and
+   deletes the inputs; that edit is fdatasync'ed before an input is unlinked, and an input is unlinked only
+   when no `Version` or iterator still references it.
+7. A directory with no `CURRENT` is a new database only if it holds no `.sst` file and no non-empty WAL (a
+   crash during the very first `Open` leaves a MANIFEST, an empty WAL and perhaps `CURRENT.tmp`; nothing had
+   been acknowledged). Otherwise `Open` fails with `Corruption` instead of treating real data as orphans.
 
 ## 7. Worked examples
 
@@ -243,3 +255,26 @@ CURRENT:          "MANIFEST-000003\n"
 
 The WAL `000002.log` is the one named by `log_number = 2`; number 1 is skipped because file numbers
 start at 2, and number 3 is the MANIFEST itself, hence `next_file_number = 4`.
+
+### 7.4 A trivial-move edit (a real MANIFEST record)
+
+Taken from `MANIFEST-*` of a database that had run the crash workload with tiny options (record 7 of the file,
+as printed by `lsm_dump manifest --entries`: `add L2 #13 ...`, `delete L1 #13`, `compact_pointer L1 ...`).
+The file `000013.sst` was not rewritten; the edit only changes its level. 79 bytes:
+
+```
+66dbc1b9 47000000 010c 0215 038607 04 02 0d b4a50c 2e 0b 2163300145020000000000 13 74306b30303031323537390190010000000000
+                                                      05 01 0d 06 01 13 74306b30303031323537390190010000000000
+```
+
+| bytes | meaning |
+|---|---|
+| `66dbc1b9` `47000000` | masked CRC, payload length 71 |
+| `01 0c` | log_number = 12 |
+| `02 15` | next_file_number = 21 |
+| `03 86 07` | last_sequence = 6 + 7*128 = 902 |
+| `04 02 0d b4a50c 2e` | add_file: level 2, number 13, size 201,396 (varint `b4 a5 0c`), 46 entries |
+| `0b 21 63 30 | 01 45 02 00 00 00 00 00` | smallest internal key, 11 bytes: user key `!c0`, trailer type 1 / seq 581 |
+| `13 74306b30303031323537 39 | 01 90 01 00 00 00 00 00` | largest internal key, 19 bytes: `t0k00012579`, type 1 / seq 400 |
+| `05 01 0d` | delete_file: level 1, number 13 |
+| `06 01 13 ...` | compact_pointer: level 1 = the same largest key, so the next compaction at L1 starts after it |
