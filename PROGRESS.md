@@ -271,7 +271,7 @@ An earlier attempt of this step was cut off before anything was committed; this 
   seeds and 500 power-loss cycles (31 s), 12/12 pass, 63 s in total (limit 600 s), load 21-33.
 - **Probe binaries** are rebuilt by `scripts/build_probes.sh` (decision 29); verified by callgrind (3.204 G against 3.201 G instructions) and by a clean rebuild of the
   `NO_ROTATE_SYNC` probe (34 compile commands carry the knob).
-- **Scrubbing**: tracked files carry no process wording, placeholders or résumé-style text (checked with `git grep`; the remaining hits are the C++ words "owner" in the sense of shared ownership and `cv` for condition variables).
+- **Scrubbing**: tracked files carry no process wording and no unfilled placeholders (checked with `git grep`; the remaining hits are ordinary C++ terms such as shared ownership and condition variables).
 
 ### Findings
 - The E7 plot's panel (b) is a 15 s moving average, so the "17k-34k writes/s" band that the plot shows is the average of ~720 writes/s seconds and bursts; the raw per-second
